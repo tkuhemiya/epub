@@ -6,7 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use folio_core::{Face, ThemeMode};
+use folio_core::{Align, Face, ThemeMode};
 use folio_doc::Position;
 use folio_ui::{Shelf, Spot, State};
 use rune::{App, AppSpec};
@@ -36,6 +36,10 @@ pub fn spec() -> AppSpec<State> {
             ("reading-sepia", |s| reading_scene(s, ThemeMode::Sepia, 0)),
             ("reading-night", |s| reading_scene(s, ThemeMode::Night, 0)),
             ("reading-page2", |s| reading_scene(s, ThemeMode::Light, 1)),
+            ("reading-justified", |s| {
+                s.typography.align = Align::Justify;
+                reading_scene(s, ThemeMode::Light, 0);
+            }),
             ("reading-images", |s| {
                 // An illustrated Gutenberg edition: a plate, its caption, then text.
                 book_scene(s, "corpus/pg-pride-and-prejudice.epub", 2);

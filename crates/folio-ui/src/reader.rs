@@ -4,7 +4,7 @@ use folio_core::{Face, Palette, ThemeMode};
 use folio_doc::TextAlign;
 use folio_layout::{Item, ItemKind, Layout};
 use rune::tok::TextStyle;
-use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
+use rune::{Color, Cx, Drag, El, Family, Phase, SpanStyle, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
@@ -116,19 +116,25 @@ fn item_view(
 ) -> Option<El> {
     match &item.kind {
         ItemKind::Text { .. } => {
-            let (paragraph, content, spans) = layout.fragment(item)?;
-            let shifts = baseline_shifts(paragraph, &spans);
-            let runs = runs(paragraph, &spans, Some(ink));
+            let (paragraph, fragment) = layout.fragment(item)?;
+            let shifts = baseline_shifts(paragraph, &fragment.spans);
+            let runs = runs(paragraph, &fragment.spans, Some(ink));
+            // T7: a justified line's spaces grow (or shrink) by what the line breaker chose.
+            let spacing = fragment
+                .spacing
+                .iter()
+                .map(|(r, pts)| SpanStyle::new(r.start, r.end).letter_spacing(*pts));
+            let strikes: Vec<_> = strike_ranges(&fragment.spans)
+                .into_iter()
+                .map(|(a, b)| (a, b, Some(ink)))
+                .collect();
             // A little slack so device-scale rounding never re-wraps a measured line.
-            let mut e = rich(content, runs)
+            let mut e = rich(fragment.text, runs)
+                .span_styles(spacing)
                 .font(base_style(paragraph, s.typography.face))
                 .color(ink)
                 .w(item.width + 2.0)
-                .strikes(
-                    strike_ranges(&spans)
-                        .into_iter()
-                        .map(|(a, b)| (a, b, Some(ink))),
-                );
+                .strikes(strikes);
             e = match paragraph.align {
                 TextAlign::Center => e.align(rune::Align::Center),
                 TextAlign::End => e.align(rune::Align::End),

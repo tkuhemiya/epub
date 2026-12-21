@@ -4,7 +4,11 @@
 use folio_core::Face;
 use folio_doc::{Baseline, Decoration, FontFamily, Span, TextAlign};
 use folio_layout::{Line, Measure, Paragraph};
-use rune::text::{Alignment, RichLayoutOptions, measure_line_metrics_styled};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
+
+use rune::text::{Alignment, RichLayoutOptions, measure_line_metrics_styled, measure_styled};
 use rune::tok::TextStyle;
 use rune::{Color, Family};
 
@@ -21,9 +25,85 @@ impl Measure for RuneMeasure {
                 range: m.range,
                 top: m.block_min,
                 bottom: m.block_max,
+                spacing: 0.0,
             })
             .collect()
     }
+
+    fn width(&mut self, p: &Paragraph, range: Range<usize>) -> f32 {
+        let Some(text) = p.text.get(range.clone()) else {
+            return 0.0;
+        };
+        let key = width_key(p, self.0, &range, text);
+        if let Some(w) = WIDTHS.with_borrow(|m| m.get(&key).copied()) {
+            return w;
+        }
+        // The paragraph's runs over `range`, re-based onto it.
+        let spans: Vec<Span> = p
+            .spans
+            .iter()
+            .filter(|s| s.range.start < range.end && s.range.end > range.start)
+            .map(|s| {
+                let mut s = s.clone();
+                s.range = s.range.start.max(range.start) - range.start
+                    ..s.range.end.min(range.end) - range.start;
+                s
+            })
+            .collect();
+        let runs = runs(p, &spans, None);
+        let style = base_style(p, self.0);
+        let w = measure_styled(text, &runs, &[], style, None, RichLayoutOptions::new()).0;
+        WIDTHS.with_borrow_mut(|m| {
+            // A book repeats its words; a bound keeps a long session from growing without end.
+            if m.len() >= WIDTH_CACHE {
+                m.clear();
+            }
+            m.insert(key, w);
+        });
+        w
+    }
+}
+
+/// Words measured on this thread, so justifying a chapter shapes each distinct word once.
+const WIDTH_CACHE: usize = 200_000;
+
+thread_local! {
+    static WIDTHS: RefCell<HashMap<WidthKey, f32>> = RefCell::new(HashMap::new());
+}
+
+/// A run over part of a word: where, and the weight, slant, monospace and relative size.
+type Run = (usize, usize, u16, bool, bool, u32);
+
+/// Everything a word's width depends on: face, size, weight, slant and the runs over it.
+type WidthKey = (&'static str, u32, u16, bool, bool, String, Vec<Run>);
+
+fn width_key(p: &Paragraph, face: Face, range: &Range<usize>, text: &str) -> WidthKey {
+    let st = &p.style;
+    let runs = p
+        .spans
+        .iter()
+        .filter(|s| s.range.start < range.end && s.range.end > range.start)
+        .map(|s| {
+            let t = &s.style;
+            (
+                s.range.start.max(range.start) - range.start,
+                s.range.end.min(range.end) - range.start,
+                t.weight,
+                t.italic,
+                t.family == FontFamily::Mono,
+                t.size_em.to_bits(),
+            )
+        })
+        .collect();
+    (
+        face.id(),
+        p.size.to_bits(),
+        st.weight,
+        st.italic,
+        st.family == FontFamily::Mono,
+        text.to_owned(),
+        runs,
+    )
 }
 
 pub fn alignment(a: TextAlign) -> Alignment {

@@ -1,0 +1,50 @@
+# The whole-corpus checks: every chapter of every book parses (DoD L1), paginates with Rune's
+# text engine within the page invariants (N1, N3), and, justified, keeps its word spacing (T7).
+# Too slow for a laptop on every change; run locally on a few books, let CI run them all.
+name: corpus
+
+on:
+  pull_request:
+    paths: ["crates/**", "apps/folio-cli/**", "Cargo.toml", "Cargo.lock", "scripts/corpus.txt", ".github/workflows/corpus.yml"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: corpus-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries Rune's text engine loads
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon0 libwayland-client0 libvulkan1 libfontconfig1 fonts-dejavu-core
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - uses: actions/cache@v4
+        with:
+          path: corpus
+          key: corpus-${{ hashFiles('scripts/corpus.txt') }}
+      - name: Fetch the corpus
+        run: sh scripts/fetch-corpus.sh
+      - name: Build
+        run: cargo build --release -p folio-cli
+      - name: Parse every chapter (L1)
+        run: ./target/release/folio-cli corpus corpus
+      - name: Paginate, ragged (N1, N3)
+        run: ./target/release/folio-cli paginate corpus
+      - name: Paginate, justified (N1, N3, T7)
+        # T7's word-spacing bound needs hyphenation (T8); until it lands this step reports
+        # the 95th-percentile space without failing the run.
+        continue-on-error: true
+        run: ./target/release/folio-cli paginate corpus literata justified

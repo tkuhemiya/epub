@@ -48,6 +48,7 @@ impl Measure for Mono {
                 range: start..end,
                 top: y,
                 bottom: y + p.line_height,
+                spacing: 0.0,
             });
             y += p.line_height;
             start = if text[end..].starts_with('\n') {
@@ -57,6 +58,11 @@ impl Measure for Mono {
             };
         }
         lines
+    }
+
+    fn width(&mut self, p: &Paragraph, range: std::ops::Range<usize>) -> f32 {
+        let chars = p.text.get(range).map_or(0, |s| s.chars().count());
+        f32::from(u16::try_from(chars).unwrap_or(u16::MAX)) * p.size * 0.5
     }
 }
 
@@ -202,7 +208,8 @@ fn fragments_break_where_measured_and_keep_runs() {
     let ch = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
     let layout = paginate(&ch, &settings(200.0, 892.0), &mut Mono, &no_images);
     let item = &layout.pages[0].items[0];
-    let (_, text, spans) = layout.fragment(item).unwrap();
+    let (_, fragment) = layout.fragment(item).unwrap();
+    let (text, spans) = (fragment.text, fragment.spans);
     assert!(text.contains('\n'));
     let italic: Vec<&str> = spans
         .iter()
@@ -213,6 +220,68 @@ fn fragments_break_where_measured_and_keep_runs() {
         italic.join(" ").split_whitespace().collect::<Vec<_>>(),
         ["gamma", "delta"]
     );
+}
+
+fn justified(width: f32) -> Settings {
+    let mut s = settings(width, 892.0);
+    s.typography.align = folio_core::Align::Justify;
+    s
+}
+
+// DoD T7: justified lines end flush, their spaces stay within 2x a normal space at the 95th
+// percentile, and the pages still map back from their starts (N3).
+#[test]
+fn justified_lines_fill_the_column_with_even_spaces() {
+    let mut body = String::new();
+    for i in 0..40 {
+        write!(
+            body,
+            "<p>Paragraph {i} has words of many lengths, short and considerably longer ones, \
+             so the breaker must choose where each line ends to keep its spaces even.</p>"
+        )
+        .unwrap();
+    }
+    let xhtml = format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>"#);
+    let ch = parse_chapter(&xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+    let ragged = paginate(&ch, &settings(412.0, 892.0), &mut Mono, &no_images);
+    let layout = paginate(&ch, &justified(412.0), &mut Mono, &no_images);
+    // Same lines on the same pages: only where each line breaks within its paragraph moves.
+    let placed = |l: &crate::Layout| {
+        l.pages
+            .iter()
+            .map(|p| p.items.iter().map(|i| (i.block, i.kind.clone())).collect())
+            .collect::<Vec<Vec<_>>>()
+    };
+    assert_eq!(
+        placed(&layout),
+        placed(&ragged),
+        "justifying moved a page break"
+    );
+
+    let column = layout.settings.column_width();
+    let (mut gaps, mut lines, mut flush) = (Vec::new(), 0, 0);
+    for (p, block_lines) in layout.paragraphs.iter().zip(&layout.lines) {
+        let Some(p) = p else { continue };
+        let space = p.size * 0.5;
+        for line in &block_lines[..block_lines.len() - 1] {
+            lines += 1;
+            let text = p.text[line.range.clone()].trim_end();
+            let spaces = text.matches(' ').count();
+            let drawn = Mono.width(p, line.range.start..line.range.start + text.len())
+                + line.spacing * f32::from(u16::try_from(spaces).unwrap());
+            if (drawn - column).abs() < 0.5 {
+                flush += 1;
+            }
+            gaps.extend(std::iter::repeat_n((space + line.spacing) / space, spaces));
+        }
+    }
+    assert!(
+        flush * 10 >= lines * 9,
+        "only {flush} of {lines} lines end flush"
+    );
+    gaps.sort_by(f32::total_cmp);
+    let p95 = gaps[gaps.len() * 95 / 100];
+    assert!(p95 <= 2.0, "95th percentile space is {p95:.2}x normal");
 }
 
 // DoD N3: a page that begins with a heading carried over from the page before starts at that

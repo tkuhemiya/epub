@@ -18,6 +18,8 @@ folio-layout = { path = "crates/folio-layout" }
 folio-library = { path = "crates/folio-library" }
 folio-ui = { path = "crates/folio-ui" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "53027b66d2b168f86a5920c42edc1fa17fbe0cc4" }
+# Total-fit line breaking for justified text (T7). Same rev as rune; no dependencies of its own.
+rune-justify = { git = "https://github.com/anomalyco/rune", rev = "53027b66d2b168f86a5920c42edc1fa17fbe0cc4" }
 roxmltree = "=0.21.3"
 zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
 serde_json = "=1.0.157"
