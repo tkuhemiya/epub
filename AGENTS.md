@@ -14,6 +14,8 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `rune dev` | Hot-patching dev loop (edits in `crates/folio-ui` patch live). |
 | `cargo run -p folio-cli -- inspect book.epub` | What the EPUB reader sees in a book. |
 | `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
+| `rune android build -p folio --abi arm64-v8a` | Signed debug APK (use `--abi x86_64` for emulator). |
+| `bash scripts/setup-cloud-env.sh` | One-shot Android/toolchain setup (Ubuntu; idempotent). Cloud agents run this via `baseInstall`. |
 
 First clone: `git config core.hooksPath .githooks`.
 

@@ -19,6 +19,12 @@ The toolchain installs itself from `rust-toolchain.toml`.
 
 For Android you also need the Android SDK (platform + build-tools), the NDK, a JDK and `kotlinc`. See `~/code/OSS/rune/ANDROID.md`, "Prerequisites".
 
+### Cloud agents
+
+Cursor Cloud boots from [`.cursor/environment.json`](.cursor/environment.json). `baseInstall` runs `scripts/setup-cloud-env.sh`, which installs the Android SDK/NDK (pinned in that script), Kotlin `kotlinc`, OpenJDK 17, Rune CLI at the pinned git rev, and Rust android targets. Env vars land in `/etc/profile.d/folio-android-sdk.sh`.
+
+To rebuild the machine image after changing the script or environment config: open the [environment on Cursor](https://cursor.com/dashboard/cloud-agents/environments/e/3d57c2aa-fcd6-11f1-88af-d6c969ff3bb3) and trigger a new build, or push to the default branch once the repo-managed config is merged (builds follow the saved `environment.json`).
+
 ## Run
 
 ```sh
