@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use folio_core::ThemeMode;
 use rune::{Env, Runtime};
 
-use crate::{State, view};
+use crate::{Book, State, view};
 
 const S24_FE: (f32, f32) = (412.0, 892.0);
 
@@ -54,4 +56,50 @@ fn an_opened_file_shows_on_screen() {
     state.open_url("content://com.sec.android.app.myfiles/book.epub");
     let rt = runtime(state, false);
     assert!(rt.find("opened").is_some());
+}
+
+#[test]
+fn an_open_error_wraps_inside_the_screen() {
+    // DoD L7: a bad file shows a short message that wraps; it must not overlap.
+    let state = State {
+        open_error: Some(
+            "That file could not be read. Try another copy of the book. That file could not be read."
+                .into(),
+        ),
+        ..State::default()
+    };
+    let rt = runtime(state, false);
+    let info = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("open-error"))
+        .unwrap();
+    assert!(
+        info.rect[2] <= S24_FE.0,
+        "error wider than the screen: {}",
+        info.rect[2]
+    );
+    assert!(
+        info.rect[3] > 20.0,
+        "wrapped error should be more than one line, height {}",
+        info.rect[3]
+    );
+}
+
+#[test]
+fn reading_chrome_is_off_on_home_and_activity() {
+    // DoD A1, A5
+    assert!(!State::default().reading_chrome());
+    let mut s = State {
+        book: Some(Book::new(
+            "id".into(),
+            "t".into(),
+            Vec::new(),
+            HashMap::new(),
+        )),
+        ..State::default()
+    };
+    assert!(s.reading_chrome());
+    s.open_activity();
+    assert!(!s.reading_chrome());
 }

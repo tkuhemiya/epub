@@ -1,5 +1,6 @@
 //! Wires folio-ui into a Rune app. Android loads this as `libfolio.so`; `main.rs` runs it on desktop.
 
+mod chrome;
 mod open;
 
 use std::path::Path;
@@ -9,7 +10,7 @@ use std::time::Duration;
 use folio_core::{Face, ThemeMode};
 use folio_doc::Position;
 use folio_ui::{Spot, State};
-use rune::{App, AppSpec};
+use rune::{App, AppSpec, Cx, El};
 
 pub use open::{library, local_path, open_bytes, open_path};
 
@@ -64,8 +65,13 @@ pub fn spec() -> AppSpec<State> {
         fonts: folio_ui::FONTS,
         families: folio_ui::FAMILIES,
         setup: Some(folio_ui::setup),
-        ..AppSpec::new("Folio", S24_FE, init, folio_ui::view)
+        ..AppSpec::new("Folio", S24_FE, init, view)
     }
+}
+
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    chrome::frame(s.reading_chrome(), chrome::now_ms());
+    folio_ui::view(s, cx)
 }
 
 /// Startup: attach the library, and open a book given on the command line (desktop).
@@ -93,6 +99,7 @@ fn init() -> State {
         // and scripted runs skip this so they never show the user's own library.
         let _home_instead = open_path(&mut s, Some(lib), &lib.book_path(&id));
     }
+    chrome::frame(s.reading_chrome(), chrome::now_ms());
     s
 }
 
@@ -174,16 +181,31 @@ fn book_scene(s: &mut State, path: &str, chapter: usize) {
     }
 }
 
-/// Opens a local book, or remembers the URL so the home screen can say what was asked for.
+/// Opens a local book, or surfaces a short wrapping error without dropping the current book.
 fn open_or_note(s: &mut State, url: &str) -> bool {
+    if let Some(msg) = open::error_message(url) {
+        apply_open_error(s, msg);
+        return false;
+    }
     if let Some(path) = local_path(url) {
         let library = library();
-        open_path(s, library.as_ref(), &path).is_ok()
+        match open_path(s, library.as_ref(), &path) {
+            Ok(()) => true,
+            Err(msg) => {
+                apply_open_error(s, msg);
+                false
+            }
+        }
     } else {
-        // content:// needs the Android document bridge (with the environment setup).
+        // content:// is copied by FolioActivity; anything else is shown on home.
         s.open_url(url);
         false
     }
+}
+
+fn apply_open_error(s: &mut State, msg: String) {
+    s.opened = None;
+    s.open_error = Some(msg);
 }
 
 pub fn start() {
@@ -201,3 +223,52 @@ rune::android_main!(start);
 
 #[cfg(test)]
 mod manifest_tests;
+
+#[cfg(test)]
+mod open_or_note_tests {
+    use folio_ui::State;
+
+    use super::open_or_note;
+    use crate::open::{NOT_EPUB, UNREADABLE};
+
+    // DoD L7
+    #[test]
+    fn failed_open_keeps_the_book_already_on_screen() {
+        let mut s = State {
+            book: Some(sample_book()),
+            ..State::default()
+        };
+        open_or_note(&mut s, "folio-error:unreadable");
+        assert!(s.book.is_some(), "must keep reading the current book");
+        assert_eq!(s.open_error.as_deref(), Some(UNREADABLE));
+    }
+
+    // DoD L7
+    #[test]
+    fn a_bad_file_does_not_clear_an_open_book() {
+        let mut s = State {
+            book: Some(sample_book()),
+            ..State::default()
+        };
+        let bad = std::env::temp_dir().join(format!("folio-not-epub-{}.epub", std::process::id()));
+        std::fs::write(&bad, b"not a zip").unwrap();
+        let _failed = open_or_note(&mut s, &format!("file://{}", bad.display()));
+        assert!(s.book.is_some());
+        assert_eq!(s.open_error.as_deref(), Some(NOT_EPUB));
+        let _removed = std::fs::remove_file(bad);
+    }
+
+    fn sample_book() -> folio_ui::Book {
+        use std::collections::HashMap;
+
+        use folio_doc::{Styling, parse_chapter};
+        let xhtml = r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#;
+        let chapter = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+        folio_ui::Book::new(
+            "sample".into(),
+            "Sample".into(),
+            vec![chapter],
+            HashMap::new(),
+        )
+    }
+}
