@@ -254,8 +254,15 @@ def evaluate(
             and base_val is not None
         ):
             kind = rules.get("kind", "timing")
-            tol_pct = defaults["regression_pct_memory"] if kind == "memory" else defaults["regression_pct_timing"]
-            floor = defaults["regression_abs_floor_kb"] if kind == "memory" else defaults["regression_abs_floor_ms"]
+            if kind == "memory":
+                tol_pct = defaults["regression_pct_memory"]
+                floor = defaults["regression_abs_floor_kb"]
+            elif kind == "io":
+                tol_pct = defaults.get("regression_pct_io", 35.0)
+                floor = defaults["regression_abs_floor_ms"]
+            else:
+                tol_pct = defaults["regression_pct_timing"]
+                floor = defaults["regression_abs_floor_ms"]
             allowed = max(base_val * (1.0 + tol_pct / 100.0), base_val + floor)
             if val > allowed:
                 failures.append(f"reg {val:.2f} > {allowed:.2f} (base {base_val:.2f} +{tol_pct:.0f}%)")

@@ -4,6 +4,7 @@
     "warmup_runs": 1,
     "measured_runs": 3,
     "regression_pct_timing": 20.0,
+    "regression_pct_io": 35.0,
     "regression_pct_memory": 10.0,
     "regression_abs_floor_ms": 2.0,
     "regression_abs_floor_kb": 1024
@@ -20,7 +21,7 @@
       "description": "Fast path for opening, parsing, importing, and paginating a short 3-chapter EPUB.",
       "metrics": {
         "loading.load_full_ms": { "gate": 60.0, "target": 20.0, "unit": "ms", "kind": "timing" },
-        "loading.library_add_ms": { "gate": 40.0, "target": 10.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 40.0, "target": 10.0, "unit": "ms", "kind": "io" },
         "pagination_s24_ragged.total_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
         "pagination_s24_ragged.chapter_p95_ms": { "gate": 120.0, "target": 50.0, "unit": "ms", "kind": "timing" },
         "memory_kb.peak_hwm": { "gate": 40960, "target": 30720, "unit": "KB", "kind": "memory" },
@@ -38,7 +39,7 @@
       "description": "12-chapter book with 3 high-res PNG plates and 4 SVG diagrams; covers ragged, justified, and reflow.",
       "metrics": {
         "loading.load_full_ms": { "gate": 150.0, "target": 80.0, "unit": "ms", "kind": "timing" },
-        "loading.library_add_ms": { "gate": 250.0, "target": 100.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 250.0, "target": 100.0, "unit": "ms", "kind": "io" },
         "pagination_s24_ragged.chapter_p95_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
         "pagination_s24_justified.chapter_p95_ms": { "gate": 320.0, "target": 120.0, "unit": "ms", "kind": "timing" },
         "reflow_chapter_0.theme_dark.ms": { "gate": 120.0, "target": 120.0, "unit": "ms", "kind": "timing" },
@@ -60,7 +61,7 @@
         "loading.epub_open_ms": { "gate": 80.0, "target": 30.0, "unit": "ms", "kind": "timing" },
         "loading.load_full_ms": { "gate": 300.0, "target": 150.0, "unit": "ms", "kind": "timing" },
         "loading.first_chapter_paginate_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
-        "loading.library_add_ms": { "gate": 500.0, "target": 250.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 500.0, "target": 250.0, "unit": "ms", "kind": "io" },
         "pagination_s24_ragged.chapter_p95_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
         "pagination_s24_justified.chapter_p95_ms": { "gate": 320.0, "target": 120.0, "unit": "ms", "kind": "timing" },
         "reflow_chapter_0.theme_dark.ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },

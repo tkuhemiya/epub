@@ -121,6 +121,22 @@ def build_typst(report: dict[str, Any]) -> str:
     passed = summary.get("passed", 0)
     failed = summary.get("failed", 0)
     cfg = report.get("config", {})
+    failed_items = []
+    for sc in report.get("scenarios", []):
+        for row in sc.get("results", []):
+            if row.get("status") == "FAIL":
+                failed_items.append(f"{sc.get('id')}.{row.get('metric')} ({row.get('reason', '')})")
+    failed_banner = ""
+    if failed_items:
+        joined = typ_escape(" · ".join(failed_items[:3]))
+        if len(failed_items) > 3:
+            joined += f" · +{len(failed_items) - 3} more"
+        failed_banner = (
+            f'\n#v(6pt)\n'
+            f'#box(width: 100%, fill: rgb("#ef4444").transparentize(88%), '
+            f'stroke: 0.7pt + rgb("#ef4444"), radius: 5pt, inset: (x: 9pt, y: 5pt))['
+            f'#text(font: mono_font, size: 7.4pt, fill: rgb("#fca5a5"))[Failed: {joined}]]\n'
+        )
 
     kpis = [
         kpi_block("Library Open Max", find_metric(report, "book_juggle_library_vs_files", "library_open.max_ms")),
@@ -279,7 +295,7 @@ def build_typst(report: dict[str, Any]) -> str:
   )[#text(font: mono_font, size: 8.2pt, weight: "bold", fill: rgb("{badge_color}"))[{overall} · {passed}/{passed + failed}]],
 )
 
-#v(9pt)
+#v(9pt){failed_banner}
 
 // KPI row
 #grid(
