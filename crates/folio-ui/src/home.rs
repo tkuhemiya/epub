@@ -11,7 +11,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let muted = ink.alpha(0.62);
     let [top, right, bottom, left] = cx.safe_area();
     let (width, _) = cx.window_size();
-    let hint_w = (width - left - right).max(0.0);
+    let hint_w = (width - left - right - 48.0).max(0.0);
 
     let hint = if let Some(err) = &s.open_error {
         err.as_str()

@@ -83,9 +83,7 @@ pub fn open_bytes(
     bytes: Vec<u8>,
 ) -> Result<(), OpenError> {
     let id = match library {
-        Some(lib) => lib
-            .add(&bytes)
-            .map_err(|e| OpenError::NotEpub(format!("{e}")))?,
+        Some(lib) => lib.add(&bytes).map_err(OpenError::Unreadable)?,
         None => sha256_hex(&bytes),
     };
     let container =

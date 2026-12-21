@@ -35,18 +35,6 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     let bar = settings.column_width();
     let bar_y = height - settings.geometry.inset_bottom + 14.0;
 
-    if let Some(err) = &s.open_error {
-        root = root.child(
-            text(err.clone())
-                .key("open-error")
-                .font(CAPTION)
-                .color(ink)
-                .wrap()
-                .absolute(left, bar_y - 36.0)
-                .w(bar),
-        );
-    }
-
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
         let page = layout.page_of(book.at.pos);
         if let Some(page) = layout.pages.get(page) {
@@ -68,6 +56,31 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
                 }
             }
         }
+    }
+
+    if let Some(err) = &s.open_error {
+        let band_top = bar_y - 54.0;
+        let inner_w = (bar - 16.0).max(0.0);
+        root = root.child(
+            col()
+                .key("open-error-band")
+                .absolute(left, band_top)
+                .w(bar)
+                .fill(color(palette.page))
+                .radius(4.0)
+                .pt(8.0)
+                .pb(8.0)
+                .pl(8.0)
+                .pr(8.0)
+                .child(
+                    text(err.clone())
+                        .key("open-error")
+                        .font(CAPTION)
+                        .color(ink)
+                        .wrap()
+                        .w(inner_w),
+                ),
+        );
     }
 
     root = root

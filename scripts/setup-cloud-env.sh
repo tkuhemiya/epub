@@ -114,7 +114,7 @@ export ANDROID_HOME="${sdk_root}"
 export ANDROID_SDK_ROOT="${sdk_root}"
 export ANDROID_NDK_HOME="${ndk_home}"
 export ANDROID_NDK_LATEST_HOME="${ndk_home}"
-export PATH="\${ANDROID_HOME}/cmdline-tools/latest/bin:\${ANDROID_HOME}/platform-tools:\${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}:\${PATH}"
+export PATH="\${ANDROID_HOME}/emulator:\${ANDROID_HOME}/cmdline-tools/latest/bin:\${ANDROID_HOME}/platform-tools:\${ANDROID_HOME}/build-tools/${ANDROID_BUILD_TOOLS}:\${PATH}"
 EOF
 }
 

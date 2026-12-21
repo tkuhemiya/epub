@@ -11,7 +11,7 @@ fi
 bash scripts/build-fixture-epub.sh
 ASSETS="apps/folio/android/test-sender/assets"
 mkdir -p "${ASSETS}"
-cp fixtures/android/test.epub "${ASSETS}/test.epub"
+cp target/android-fixtures/test.epub "${ASSETS}/test.epub"
 
 BUILD="target/android-test-sender"
 rm -rf "${BUILD}"
@@ -22,7 +22,12 @@ PLATFORM="${SDK_PLATFORM}/android.jar"
   echo "build-test-sender: missing ${PLATFORM} (install an Android platform)" >&2
   exit 1
 }
-BT="${ANDROID_HOME}/build-tools/35.0.0"
+BT="$(ls -d "${ANDROID_HOME}"/build-tools/*/ 2>/dev/null | sort -V | tail -1)"
+BT="${BT%/}"
+[[ -x "${BT}/aapt" ]] || {
+  echo "build-test-sender: no build-tools under ${ANDROID_HOME}" >&2
+  exit 1
+}
 
 javac --release 8 -classpath "${PLATFORM}" \
   -d "${BUILD}/classes" \

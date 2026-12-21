@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 - <<'PY'
+OUT_DIR="target/android-fixtures"
+mkdir -p "${OUT_DIR}"
+python3 - "${OUT_DIR}" <<'PY'
 import zipfile
+import sys
 from pathlib import Path
 
-out = Path("fixtures/android/test.epub")
-out.parent.mkdir(parents=True, exist_ok=True)
+out_dir = Path(sys.argv[1])
 container = """<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
   <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
@@ -29,26 +31,22 @@ ch1 = """<?xml version="1.0" encoding="UTF-8"?>
   <p>Second paragraph for pagination checks.</p>
 </body></html>"""
 
-with zipfile.ZipFile(out, "w") as z:
-    z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-    for name, body in [
-        ("META-INF/container.xml", container),
-        ("OEBPS/content.opf", opf),
-        ("OEBPS/text/ch1.xhtml", ch1),
-    ]:
-        z.writestr(name, body)
-print(f"Wrote {out}")
+def write_epub(path: Path, title: str, body: str) -> None:
+    opf_doc = opf.replace("Fixture Book", title)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        for name, content in [
+            ("META-INF/container.xml", container),
+            ("OEBPS/content.opf", opf_doc),
+            ("OEBPS/text/ch1.xhtml", body),
+        ]:
+            z.writestr(name, content)
+    print(f"Wrote {path}")
 
-second = Path("fixtures/android/second.epub")
-opf2 = opf.replace("Fixture Book", "Second Fixture")
-ch2 = ch1.replace("Emulator fixture", "Second book warm-open fixture")
-with zipfile.ZipFile(second, "w") as z:
-    z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-    for name, body in [
-        ("META-INF/container.xml", container),
-        ("OEBPS/content.opf", opf2),
-        ("OEBPS/text/ch1.xhtml", ch2),
-    ]:
-        z.writestr(name, body)
-print(f"Wrote {second}")
+write_epub(out_dir / "test.epub", "Fixture Book", ch1)
+write_epub(
+    out_dir / "second.epub",
+    "Second Fixture",
+    ch1.replace("Emulator fixture", "Second book warm-open fixture"),
+)
 PY

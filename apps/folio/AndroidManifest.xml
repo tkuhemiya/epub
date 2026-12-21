@@ -12,8 +12,7 @@
     <application
         android:label="Folio"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-        android:hasCode="true"
-        android:debuggable="true">
+        android:hasCode="true">
         <uses-library
             android:name="androidx.window.extensions"
             android:required="false" />

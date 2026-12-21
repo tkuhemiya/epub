@@ -11,8 +11,6 @@ import java.io.InputStream;
 
 /** Sends VIEW + grant-read to Folio for the bundled fixture EPUB (emulator L7 only). */
 public class SenderActivity extends Activity {
-    static final String INSPECT_SOCKET_EXTRA = "dev.rune.INSPECT_SOCKET";
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -35,8 +33,7 @@ public class SenderActivity extends Activity {
                     new Intent(Intent.ACTION_VIEW)
                             .setDataAndType(uri, "application/epub+zip")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            .setClassName("app.folio", "app.folio.FolioActivity")
-                            .putExtra(INSPECT_SOCKET_EXTRA, "localabstract:rune-inspect");
+                            .setClassName("app.folio", "app.folio.FolioActivity");
             startActivity(view);
         } catch (Exception e) {
             throw new RuntimeException(e);

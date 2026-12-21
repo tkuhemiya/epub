@@ -129,8 +129,7 @@ class FolioActivity : RuneActivity() {
         sessionObserver?.stopWatching()
         val cache = cacheDir
         @Suppress("DEPRECATION")
-        val mask: Int =
-            FileObserver.CREATE or FileObserver.DELETE or FileObserver.CLOSE_WRITE
+        val mask: Int = FileObserver.DELETE or FileObserver.CLOSE_WRITE
         sessionObserver =
             if (Build.VERSION.SDK_INT >= 29) {
                 object : FileObserver(cache, mask) {
@@ -215,8 +214,11 @@ class FolioActivity : RuneActivity() {
 
     private fun keepAwakeIdleMs(): Long {
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            File(cacheDir, "folio_debug_idle_ms").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
-                ?.let { return it }
+            val raw =
+                File(cacheDir, "folio_debug_idle_ms").takeIf { it.isFile }?.readText()?.trim()
+            if (!raw.isNullOrEmpty()) {
+                raw.toLongOrNull()?.takeIf { it > 0L }?.let { return it }
+            }
         }
         return DEFAULT_KEEP_AWAKE_IDLE_MS
     }
