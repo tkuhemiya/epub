@@ -7,7 +7,9 @@
 //!   check pages (N1, N3), in the default face or one named by id (`literata`, `garamond`, ...).
 //!   `justified` sets the text justified and checks its word spacing too (T7).
 
+mod bench;
 mod corpus;
+mod juggle;
 mod paginate;
 
 use std::fs::File;
@@ -16,7 +18,7 @@ use std::process::ExitCode;
 
 use folio_epub::Epub;
 
-const USAGE: &str = "usage: folio-cli inspect <book.epub> | dump <book.epub> <spine-index> | corpus <dir> | paginate <dir> [face] [justified]";
+const USAGE: &str = "usage: folio-cli inspect <book.epub> | dump <book.epub> <spine-index> | corpus <dir> | paginate <dir> [face] [justified] | bench <book.epub> [--json <out.json>] [--check <budgets.json>] | juggle <book1.epub> [...] [--json <out.json>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,6 +31,8 @@ fn main() -> ExitCode {
             let face = rest.iter().find(|a| *a != "justified").map(String::as_str);
             paginate::run(dir, face, justified)
         }
+        [cmd, rest @ ..] if cmd == "bench" => bench::run(rest),
+        [cmd, rest @ ..] if cmd == "juggle" => juggle::run(rest),
         _ => Err(USAGE.to_owned()),
     };
     match result {

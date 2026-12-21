@@ -15,7 +15,9 @@ folio-core.workspace = true
 folio-doc.workspace = true
 folio-epub.workspace = true
 folio-layout.workspace = true
+folio-library.workspace = true
 folio-ui.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

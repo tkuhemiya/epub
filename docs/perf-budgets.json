@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "goal": {
+    "target_fps": 120,
+    "frame_budget_ms": 8.33,
+    "p95_frame_interval_ms": 16.66,
+    "p95_pipeline_latency_120hz_ms": 25.0,
+    "p95_pipeline_latency_60hz_ms": 33.3,
+    "dod_q1_idle_frames_60s": 0,
+    "dod_q1_idle_cpu_pct": 0.0,
+    "dod_q2_touch_to_page_p95_ms": 50.0,
+    "target_cold_start_ms": 1000.0,
+    "dod_q3_cold_start_ms": 2000.0,
+    "dod_q3_book_open_ms": 1000.0,
+    "dod_q4_battery_pct_per_hour": 5.0,
+    "dod_q5_soak_crashes_4h": 0
+  },
+  "host_stress": {
+    "book": "corpus/stress-heavy.epub",
+    "max_load_full_ms": 300.0,
+    "max_first_chapter_paginate_ms": 250.0,
+    "max_ragged_chapter_p95_ms": 250.0,
+    "max_justified_chapter_p95_ms": 320.0,
+    "max_reflow_ms": 250.0,
+    "max_peak_rss_kb": 102400,
+    "max_retention_growth_kb": 2048
+  },
+  "host_stress_targets": {
+    "note": "Owner-approved engineering targets tracked alongside hard CI gates.",
+    "target_cold_chapter_reflow_ms": 120.0,
+    "target_warm_chapter_reflow_ms": 4.0,
+    "target_small_peak_rss_kb": 30720,
+    "target_large_peak_rss_kb": 51200,
+    "target_stress_peak_rss_kb": 102400,
+    "target_retention_growth_kb": 512
+  },
+  "rune_headless_120fps": {
+    "gate_animating_cpu_p95_ms": 2.0,
+    "target_animating_cpu_p95_ms": 1.5,
+    "gate_frame_cpu_p95_ms": 8.33,
+    "max_idle_frames_at_rest": 0
+  },
+  "android_memory_buckets": {
+    "home_empty_native_heap_max_kb": 51200,
+    "stress_peak_total_pss_target_kb": 204800,
+    "stress_peak_total_pss_gate_kb": 215040,
+    "home_gl_mtrack_target_kb": 30720,
+    "retention_growth_after_warmup_max_kb": 5120
+  },
+  "android_targets": {
+    "s24_fe_120hz": {
+      "note": "DoD acceptance device (6.7in OLED, 1080x2340, 60-120 Hz).",
+      "target_cold_start_ms": 1000.0,
+      "target_idle_frames_60s": 0,
+      "target_idle_cpu_pct": 0.0,
+      "target_p95_interval_ms": 16.66,
+      "target_p95_pipeline_ms": 25.0,
+      "target_menu_blur_drop_pct": 1.0
+    },
+    "sm_a125f_60hz": {
+      "note": "Current bench device (60 Hz capped, PowerVR Rogue GE8320, 720x1600, 3.8 GB RAM).",
+      "target_cold_start_ms": 1000.0,
+      "gate_cold_start_ms": 2000.0,
+      "max_idle_frames_30s": 0,
+      "max_idle_cpu_pct_one_core": 0.0,
+      "max_background_cpu_pct_one_core": 0.0,
+      "target_p95_interval_ms": 16.67,
+      "target_p95_pipeline_ms": 33.3,
+      "target_menu_blur_drop_pct": 5.0,
+      "max_crashes": 0
+    }
+  }
+}
