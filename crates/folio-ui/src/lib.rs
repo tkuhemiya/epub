@@ -23,6 +23,16 @@ pub use fonts::{FAMILIES, FONTS, measuring_fonts};
 pub use measure::RuneMeasure;
 pub use turn::PageMove;
 
+/// A previously opened book shown as a card on the home screen (DoD L8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryBook {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    /// Reading progress percentage (`0..=100`).
+    pub percent: u8,
+}
+
 /// Where reading positions go. The app implements it over its library; the UI only calls it.
 pub trait Shelf: std::fmt::Debug {
     fn save_spot(&self, book: &str, spot: Spot);
@@ -45,6 +55,19 @@ pub trait Shelf: std::fmt::Debug {
     fn prefs(&self) -> Option<(ThemeMode, Typography)> {
         None
     }
+
+    /// Previously opened books for the home screen, most recent first (DoD L8).
+    fn library_books(&self) -> Vec<LibraryBook> {
+        Vec::new()
+    }
+
+    /// Loads a book from the library by id, restoring its saved position (DoD L7b, N4).
+    fn load_book(&self, _id: &str) -> Option<Book> {
+        None
+    }
+
+    /// Stores the book's reading progress percentage for its library card.
+    fn save_progress(&self, _book: &str, _percent: u8) {}
 }
 
 /// Millimetres per logical point on a Galaxy S24 FE: 1080 px across at about 385 ppi, 2.625 px
@@ -59,6 +82,8 @@ pub struct State {
     pub opened: Option<String>,
     /// User-visible message when an incoming EPUB could not be opened (DoD L7).
     pub open_error: Option<String>,
+    /// Previously opened books shown beneath the title on the home screen (DoD L8).
+    pub library: Vec<LibraryBook>,
     pub book: Option<Book>,
     pub typography: Typography,
     /// The reading menu, opened by a centre tap.
@@ -200,10 +225,48 @@ impl State {
         self.last_move = m;
         let words = book.words_on_page();
         if book.turn(m.turn)
-            && let Some(shelf) = &self.shelf
+            && let Some(store) = &self.shelf
         {
-            shelf.save_spot(&book.id, book.at);
-            shelf.page_read(&book.id, &book.title, words);
+            store.save_spot(&book.id, book.at);
+            store.save_progress(&book.id, book.progress_percent());
+            store.page_read(&book.id, &book.title, words);
+        }
+    }
+
+    /// Refreshes the home-screen library cards from the shelf.
+    pub fn refresh_library(&mut self) {
+        self.library = self
+            .shelf
+            .as_ref()
+            .map(|s| s.library_books())
+            .unwrap_or_default();
+    }
+
+    /// Returns to the home screen and shows the library cards (DoD L8).
+    pub fn go_home(&mut self) {
+        if let Some(book) = &self.book
+            && let Some(store) = &self.shelf
+        {
+            store.save_progress(&book.id, book.progress_percent());
+        }
+        self.book = None;
+        self.menu = false;
+        self.activity = None;
+        self.open_error = None;
+        self.refresh_library();
+    }
+
+    /// Opens a previously opened book from its home-screen card (DoD L7b, N4).
+    pub fn open_library_book(&mut self, id: &str) {
+        let Some(store) = &self.shelf else { return };
+        if let Some(book) = store.load_book(id) {
+            self.book = Some(book);
+            self.menu = false;
+            self.activity = None;
+            self.opened = None;
+            self.open_error = None;
+        } else {
+            self.open_error = Some("That file could not be read.".to_owned());
         }
     }
 

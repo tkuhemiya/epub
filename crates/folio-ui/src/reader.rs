@@ -38,6 +38,12 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             if d.phase == Phase::Up && !d.cancelled() {
                 s.swipe(d.dx, d.dy);
             }
+        })
+        .on_back_gesture(|s: &mut State, ev, _| {
+            if ev == BackGestureEvent::Committed {
+                s.go_home();
+            }
+            true
         });
 
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
@@ -321,16 +327,22 @@ fn menu(s: &State, book: &Book, palette: Palette, ink: Color, width: f32, bottom
             })
             .color(muted)
     };
-    let activity = row()
-        .key("open-activity")
+    let action_btn = |key: &'static str, label: &'static str| {
+        row()
+            .key(key)
+            .grow(1.0)
+            .h(48.0)
+            .center()
+            .radius(24.0)
+            .border(1.0, ink.alpha(0.18))
+            .role("button")
+            .child(text(label).font(CAPTION).color(ink))
+    };
+    let actions = row()
         .w_full()
-        .h(48.0)
-        .center()
-        .radius(24.0)
-        .border(1.0, ink.alpha(0.18))
-        .role("button")
-        .child(text("Reading activity").font(CAPTION).color(ink))
-        .on_press(|s: &mut State| s.open_activity());
+        .gap(10.0)
+        .child(action_btn("open-library", "Library").on_press(State::go_home))
+        .child(action_btn("open-activity", "Reading activity").on_press(State::open_activity));
     col()
         .key("menu")
         .absolute(0.0, bottom - height)
@@ -370,5 +382,5 @@ fn menu(s: &State, book: &Book, palette: Palette, ink: Color, width: f32, bottom
                 .child(face_grid(s, ink)),
         )
         .child(el().w_full().h(1.0).fill(ink.alpha(0.1)))
-        .child(activity)
+        .child(actions)
 }

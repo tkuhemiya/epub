@@ -32,6 +32,23 @@ pub fn spec() -> AppSpec<State> {
             ("opened", |s| {
                 s.open_url("content://media/external/file/42/book.epub");
             }),
+            ("library", |s| {
+                s.theme = ThemeMode::Dark;
+                s.library = vec![
+                    folio_ui::LibraryBook {
+                        id: "alice".into(),
+                        title: "Alice's Adventures in Wonderland".into(),
+                        author: "Lewis Carroll".into(),
+                        percent: 12,
+                    },
+                    folio_ui::LibraryBook {
+                        id: "pride".into(),
+                        title: "Pride and Prejudice".into(),
+                        author: "Jane Austen".into(),
+                        percent: 0,
+                    },
+                ];
+            }),
             ("reading-light", |s| reading_scene(s, ThemeMode::Light, 0)),
             ("reading-dark", |s| reading_scene(s, ThemeMode::Dark, 0)),
             ("reading-sepia", |s| reading_scene(s, ThemeMode::Sepia, 0)),
@@ -91,6 +108,7 @@ fn init() -> State {
             s.apply_prefs(theme, typography);
         }
         s.shelf = Some(Rc::new(shelf));
+        s.refresh_library();
     }
     let arg = rune::extra_args()
         .iter()

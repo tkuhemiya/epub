@@ -50,7 +50,7 @@ impl Activity {
     #[must_use]
     pub fn detail(&self) -> String {
         let Some(day) = self.selected else {
-            return "Tap or drag across the year to see a day.".to_owned();
+            return String::new();
         };
         let date = date_label(day);
         match self.history.day(day).filter(|d| d.active_secs > 0) {
@@ -337,6 +337,9 @@ fn legend(ink: Color, muted: Color) -> El {
 
 /// The selected day, under the chart (P1).
 fn detail(a: &Activity, inner: f32, ink: Color, muted: Color) -> El {
+    if a.selected.is_none() {
+        return col().key("day-detail").w(inner);
+    }
     let line = a.detail();
     let (date, rest) = line.split_once(" · ").unwrap_or((line.as_str(), ""));
     let mut c = col().key("day-detail").w(inner).gap(10.0).child(
