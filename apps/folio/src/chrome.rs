@@ -7,13 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Ten minutes without a page turn, matching `FolioActivity` (DoD A5).
 pub const IDLE_MS: u64 = 10 * 60 * 1000;
 
-/// Written while a book is on screen. Kotlin reads this on resume, focus, first frame,
-/// and after a touch or open — not on a timer.
+/// Written to the Android cache dir while a book is on screen. Kotlin reads this on resume,
+/// focus, first frame, and after a touch or open — not on a timer.
 const MARKER: &str = "folio_reading";
-/// Kotlin writes its `cacheDir` here (under `filesDir`) before `nativeInit`, so a launcher
-/// start still finds a path if `rune::android::cache_dir` is unset.
-#[cfg(any(test, target_os = "android"))]
-const CACHE_HINT: &str = "folio_cache_dir";
 
 thread_local! {
     static IDLE: Cell<Idle> = const { Cell::new(Idle::new()) };
@@ -87,27 +83,19 @@ impl Idle {
 
     /// Write the marker only when hide/awake changed, or on a page turn (new mtime).
     ///
-    /// If every path is missing (Android dirs not captured yet), remember nothing so the next
-    /// call retries. View stays cheap: no `fs::read`. A successful write to any path counts:
-    /// Kotlin reads `cacheDir` then `filesDir`.
-    pub fn sync(&mut self, dirs: &[PathBuf], now_ms: u64, force: bool) {
+    /// If `cache` is `None` (Android dirs not captured yet), remember nothing so the next
+    /// call retries. View stays cheap: no `fs::read`.
+    pub fn sync(&mut self, cache: Option<&Path>, now_ms: u64, force: bool) {
         let want = self.desired(now_ms);
         let bump_mtime = force && want != OnDisk::Absent;
         if self.written == Some(want) && !bump_mtime {
             return;
         }
-        if dirs.is_empty() {
+        let Some(cache) = cache else {
             return;
-        }
-        let mut ok = false;
-        for dir in dirs {
-            if write_marker(dir, want) {
-                ok = true;
-            }
-        }
-        if ok {
-            self.written = Some(want);
-        }
+        };
+        write_marker(cache, want);
+        self.written = Some(want);
     }
 }
 
@@ -137,7 +125,7 @@ pub fn now_ms() -> u64 {
 pub fn frame(reading: bool, now_ms: u64) {
     with_idle(|idle| {
         idle.set_reading(reading, now_ms);
-        idle.sync(&marker_dirs(), now_ms, false);
+        idle.sync(cache_dir().as_deref(), now_ms, false);
     });
 }
 
@@ -145,7 +133,7 @@ pub fn frame(reading: bool, now_ms: u64) {
 pub fn page_turn(now_ms: u64) {
     with_idle(|idle| {
         idle.page_turn(now_ms);
-        idle.sync(&marker_dirs(), now_ms, true);
+        idle.sync(cache_dir().as_deref(), now_ms, true);
     });
 }
 
@@ -157,56 +145,35 @@ fn with_idle(f: impl FnOnce(&mut Idle)) {
     });
 }
 
-/// Kotlin `cacheDir` (from the hint or Rune) and `filesDir`, de-duplicated.
-///
-/// Last-book-on-launch already needs both Rune dirs for `AppDirs`, so a missing
-/// `cache_dir()` is unlikely; writing both still covers a cache/files mismatch.
-fn marker_dirs() -> Vec<PathBuf> {
+fn cache_dir() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     {
-        let files = rune::android::files_dir();
-        let cache = files
-            .as_deref()
-            .and_then(read_cache_hint)
-            .or_else(rune::android::cache_dir);
-        let mut dirs = Vec::new();
-        for dir in [cache, files].into_iter().flatten() {
-            if !dirs.contains(&dir) {
-                dirs.push(dir);
-            }
-        }
-        dirs
+        rune::android::cache_dir()
     }
     #[cfg(not(target_os = "android"))]
     {
-        Vec::new()
+        None
     }
 }
 
-#[cfg(any(test, target_os = "android"))]
-fn read_cache_hint(files: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(files.join(CACHE_HINT)).ok()?;
-    let path = PathBuf::from(text.trim());
-    path.is_absolute().then_some(path)
-}
-
-fn write_marker(cache: &Path, want: OnDisk) -> bool {
-    let _created = std::fs::create_dir_all(cache);
+fn write_marker(cache: &Path, want: OnDisk) {
     let marker = cache.join(MARKER);
     match want {
-        OnDisk::Absent => match std::fs::remove_file(&marker) {
-            Ok(()) => true,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
-            Err(_) => false,
-        },
-        OnDisk::Awake => std::fs::write(&marker, b"1").is_ok(),
-        OnDisk::Sleep => std::fs::write(&marker, b"0").is_ok(),
+        OnDisk::Absent => {
+            let _removed = std::fs::remove_file(&marker);
+        }
+        OnDisk::Awake => {
+            let _written = std::fs::write(&marker, b"1");
+        }
+        OnDisk::Sleep => {
+            let _written = std::fs::write(&marker, b"0");
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on, read_cache_hint};
+    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on};
 
     fn tmp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("folio-chrome-{name}-{}", std::process::id()));
@@ -254,7 +221,7 @@ mod tests {
         let marker = dir.join("folio_reading");
         let mut idle = Idle::new();
         idle.set_reading(true, 1_000);
-        idle.sync(std::slice::from_ref(&dir), 1_000, false);
+        idle.sync(Some(dir.as_path()), 1_000, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         let _cleared = std::fs::remove_dir_all(dir);
     }
@@ -265,9 +232,9 @@ mod tests {
         let dir = tmp("retry");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        idle.sync(&[], 0, false);
+        idle.sync(None, 0, false);
         assert!(!dir.join("folio_reading").exists());
-        idle.sync(std::slice::from_ref(&dir), 0, false);
+        idle.sync(Some(dir.as_path()), 0, false);
         assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
         let _cleared = std::fs::remove_dir_all(dir);
     }
@@ -279,59 +246,23 @@ mod tests {
         let marker = dir.join("folio_reading");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        idle.sync(std::slice::from_ref(&dir), 0, false);
+        idle.sync(Some(dir.as_path()), 0, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         std::fs::write(&marker, b"SENTINEL").unwrap();
-        idle.sync(std::slice::from_ref(&dir), 0, false);
+        idle.sync(Some(dir.as_path()), 0, false);
         assert_eq!(
             std::fs::read(&marker).unwrap(),
             b"SENTINEL",
             "unchanged view must not touch the file"
         );
-        idle.sync(std::slice::from_ref(&dir), IDLE_MS, false);
+        idle.sync(Some(dir.as_path()), IDLE_MS, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"0");
         idle.page_turn(IDLE_MS);
-        idle.sync(std::slice::from_ref(&dir), IDLE_MS, true);
+        idle.sync(Some(dir.as_path()), IDLE_MS, true);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         idle.set_reading(false, IDLE_MS);
-        idle.sync(std::slice::from_ref(&dir), IDLE_MS, false);
+        idle.sync(Some(dir.as_path()), IDLE_MS, false);
         assert!(!marker.exists());
         let _cleared = std::fs::remove_dir_all(dir);
-    }
-
-    // DoD A1, A5: Kotlin writes cacheDir under filesDir before nativeInit.
-    #[test]
-    fn cache_hint_reads_the_kotlin_path() {
-        let files = tmp("hint-files");
-        let cache = tmp("hint-cache");
-        std::fs::write(files.join("folio_cache_dir"), cache.to_str().unwrap()).unwrap();
-        assert_eq!(read_cache_hint(&files).as_deref(), Some(cache.as_path()));
-        let _cleared_files = std::fs::remove_dir_all(files);
-        let _cleared_cache = std::fs::remove_dir_all(cache);
-    }
-
-    // DoD A1, A5
-    #[test]
-    fn sync_creates_a_missing_marker_directory() {
-        let dir = tmp("parent").join("not-yet");
-        let mut idle = Idle::new();
-        idle.set_reading(true, 0);
-        idle.sync(std::slice::from_ref(&dir), 0, false);
-        assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
-        let _cleared = std::fs::remove_dir_all(dir.parent().unwrap());
-    }
-
-    // DoD A1, A5: Kotlin may read cacheDir or filesDir; one successful write is enough.
-    #[test]
-    fn sync_writes_every_marker_directory() {
-        let cache = tmp("both-cache");
-        let files = tmp("both-files");
-        let mut idle = Idle::new();
-        idle.set_reading(true, 0);
-        idle.sync(&[cache.clone(), files.clone()], 0, false);
-        assert_eq!(std::fs::read(cache.join("folio_reading")).unwrap(), b"1");
-        assert_eq!(std::fs::read(files.join("folio_reading")).unwrap(), b"1");
-        let _cleared_cache = std::fs::remove_dir_all(cache);
-        let _cleared_files = std::fs::remove_dir_all(files);
     }
 }

@@ -4,7 +4,7 @@
 
 use folio_core::{History, Shade, weekday};
 use rune::tok::TextStyle;
-use rune::{Color, Cx, Drag, El, LocalTime, Tx, col, el, row, text};
+use rune::{BackGestureEvent, Color, Cx, Drag, El, LocalTime, Tx, col, el, row, text};
 
 use crate::State;
 use crate::style::{BODY, CAPTION, HEADLINE, STAT, color};
@@ -127,6 +127,12 @@ pub fn view(s: &State, a: &Activity, cx: &mut Cx<State>) -> El {
         .pl(left + SIDE)
         .pr(right + SIDE)
         .gap(22.0)
+        .on_back_gesture(|s: &mut State, ev, _| {
+            if ev == BackGestureEvent::Committed {
+                s.activity = None;
+            }
+            true
+        })
         .child(header(ink, s.book.is_some()))
         .child(stats(a, inner, ink, muted))
         .child(grid(a, step, ink, muted))
@@ -138,8 +144,16 @@ fn header(ink: Color, reading: bool) -> El {
     row()
         .w_full()
         .center_y()
-        .child(text("Reading activity").font(HEADLINE).color(ink))
-        .child(el().grow(1.0))
+        .gap(12.0)
+        .child(
+            text("Reading activity")
+                .key("activity-title")
+                .font(HEADLINE)
+                .color(ink)
+                .grow(1.0)
+                .shrink()
+                .wrap(),
+        )
         .child(
             row()
                 .key("activity-done")

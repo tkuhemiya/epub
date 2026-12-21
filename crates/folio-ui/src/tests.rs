@@ -53,9 +53,56 @@ fn every_theme_renders() {
 #[test]
 fn an_opened_file_shows_on_screen() {
     let mut state = State::default();
-    state.open_url("content://com.sec.android.app.myfiles/book.epub");
+    state.open_url("content://com.sec.android.app.myfiles.FileProvider/device_storage/0/Download/very-long-book-title.epub");
     let rt = runtime(state, false);
-    assert!(rt.find("opened").is_some());
+    let info = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("opened"))
+        .unwrap();
+    assert!(info.wrap, "long opened URI must wrap");
+    assert!(
+        info.rect[2] <= S24_FE.0,
+        "opened URI wider than the screen: {}",
+        info.rect[2]
+    );
+}
+
+#[test]
+fn body_line_height_is_in_points() {
+    // At S24 FE width (412 dp) the hint fits on one line at 18 pt × 1.45 = 26.1 pt (not 1.45 pt).
+    let rt = runtime(State::default(), false);
+    let hint = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("hint"))
+        .unwrap();
+    assert!(
+        hint.rect[3] >= 25.0,
+        "BODY hint height {} pt looks collapsed",
+        hint.rect[3]
+    );
+    // At narrow phone width (384 dp, e.g. Galaxy A12) the hint wraps to two non-overlapping lines.
+    let mut narrow = Runtime::new(
+        State::default(),
+        view,
+        (384.0, 800.0),
+        Env {
+            system_dark: false,
+            scale: 1.875,
+        },
+    );
+    narrow.frame(0.0);
+    let hint = narrow
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("hint"))
+        .unwrap();
+    assert!(
+        hint.rect[3] >= 50.0,
+        "wrapped BODY hint height {} pt looks collapsed",
+        hint.rect[3]
+    );
 }
 
 #[test]

@@ -45,16 +45,16 @@ class FolioActivity : RuneActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Before nativeInit: last-book-on-launch runs in init(), which needs a path even
-        // when rune::android::cache_dir is still unset.
-        runCatching {
-            filesDir.mkdirs()
-            File(filesDir, CACHE_HINT).writeText(cacheDir.absolutePath)
-        }
         super.onCreate(savedInstanceState)
         // Assign before applyChrome: if the first frame already ran in super.onCreate,
         // Rune invokes this immediately so last-book-on-launch is not missed.
         runeView.onFirstFrame = { applyChrome() }
+        // API 33+ predictive back unmounts the overlay without calling onBackPressed().
+        val baseBackChanged = runeView.onBackGestureInterceptChanged
+        runeView.onBackGestureInterceptChanged = { enabled ->
+            baseBackChanged?.invoke(enabled)
+            scheduleChrome()
+        }
         applyCutout()
         applyChrome()
     }
@@ -76,6 +76,13 @@ class FolioActivity : RuneActivity() {
         main.removeCallbacks(sleep)
         copies.shutdownNow()
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in Android 13; kept for API < 33 fallback.")
+    override fun onBackPressed() {
+        super.onBackPressed()
+        scheduleChrome()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -130,19 +137,8 @@ class FolioActivity : RuneActivity() {
         main.postDelayed(chromeSoon, AFTER_EVENT_MS)
     }
 
-    private fun markerFile(): File {
-        val cached = File(cacheDir, MARKER)
-        val files = File(filesDir, MARKER)
-        return when {
-            cached.isFile && files.isFile ->
-                if (cached.lastModified() >= files.lastModified()) cached else files
-            cached.isFile -> cached
-            else -> files
-        }
-    }
-
     private fun applyChrome() {
-        val marker = markerFile()
+        val marker = File(cacheDir, MARKER)
         val readingNow = marker.isFile
         val body = runCatching { marker.readText() }.getOrDefault("")
         val awake = readingNow && body.trim() == "1"
@@ -234,7 +230,6 @@ class FolioActivity : RuneActivity() {
     companion object {
         private const val INCOMING = "incoming.epub"
         private const val MARKER = "folio_reading"
-        private const val CACHE_HINT = "folio_cache_dir"
         private const val ERROR_UNREADABLE = "folio-error:unreadable"
         private const val IDLE_MS = 10L * 60L * 1000L
         private const val AFTER_EVENT_MS = 100L

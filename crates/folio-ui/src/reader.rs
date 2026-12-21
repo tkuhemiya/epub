@@ -4,7 +4,7 @@ use folio_core::{Face, Palette, ThemeMode};
 use folio_doc::TextAlign;
 use folio_layout::{Item, ItemKind, Layout};
 use rune::tok::TextStyle;
-use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
+use rune::{BackGestureEvent, Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
@@ -334,6 +334,12 @@ fn menu(s: &State, book: &Book, palette: Palette, ink: Color, width: f32, bottom
         .py(16.0)
         .gap(16.0)
         .border(1.0, ink.alpha(0.12))
+        .on_back_gesture(|s: &mut State, ev, _| {
+            if ev == BackGestureEvent::Committed {
+                s.menu = false;
+            }
+            true
+        })
         .child(
             col()
                 .gap(4.0)

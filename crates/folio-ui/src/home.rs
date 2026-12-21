@@ -38,7 +38,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .w_full(),
         );
     if let Some(url) = &s.opened {
-        page = page.child(text(url.clone()).key("opened").font(CAPTION).color(muted));
+        page = page.child(
+            text(url.clone())
+                .key("opened")
+                .font(CAPTION)
+                .color(muted)
+                .wrap()
+                .align(Align::Center)
+                .w_full(),
+        );
     }
     if s.shelf.is_some() {
         page = page.child(
