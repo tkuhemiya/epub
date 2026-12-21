@@ -164,8 +164,8 @@ def build_typst(report: dict[str, Any]) -> str:
         max_cap_override=2.0,
     )
 
-    return f"""#set page(width: 760pt, height: auto, margin: 18pt, fill: rgb("#0a0a0a"))
-#set text(font: "DejaVu Sans", fill: rgb("#f0f0f0"), size: 10pt)
+    return f"""#set page(width: 560pt, height: auto, margin: 14pt, fill: rgb("#0a0a0a"))
+#set text(font: "DejaVu Sans", fill: rgb("#f0f0f0"), size: 9.2pt)
 
 #let bg_card = rgb("#111111")
 #let bd_card = rgb("#262626")
@@ -180,20 +180,20 @@ def build_typst(report: dict[str, Any]) -> str:
   width: 100%,
   fill: bg_card,
   stroke: 0.8pt + bd_card,
-  radius: 8pt,
-  inset: (x: 13pt, y: 11pt),
+  radius: 7pt,
+  inset: (x: 10pt, y: 9pt),
 )[
-  #text(size: 9pt, fill: fg_muted)[#label]
-  #v(3pt)
-  #text(font: mono_font, size: 16pt, weight: "bold", fill: accent)[#value]
-  #v(3pt)
-  #text(size: 8.5pt, fill: fg_muted)[#sub]
+  #text(size: 7.8pt, fill: fg_muted)[#label]
+  #v(2pt)
+  #text(font: mono_font, size: 13.5pt, weight: "bold", fill: accent)[#value]
+  #v(2pt)
+  #text(size: 7.4pt, fill: fg_muted)[#sub]
 ]
 
 #let bar_chart(rows, max_v, unit, show_legend: false) = {{
-  let label_w = 165pt
-  let bar_area_w = 395pt
-  let note_w = 110pt
+  let label_w = 132pt
+  let bar_area_w = 258pt
+  let note_w = 96pt
   let tick_count = 4
   block(width: 100%)[
     #for r in rows {{
@@ -201,48 +201,48 @@ def build_typst(report: dict[str, Any]) -> str:
       let aw = calc.max(2pt, (calc.min(r.after, max_v) / max_v) * bar_area_w)
       grid(
         columns: (label_w, bar_area_w, note_w),
-        column-gutter: 8pt,
+        column-gutter: 7pt,
         align: (right + horizon, left + horizon, left + horizon),
-        [#text(size: 9.2pt, fill: fg_main)[#r.label]],
+        [#text(size: 8.5pt, fill: fg_main)[#r.label]],
         [
           #stack(
             dir: ttb,
-            spacing: 2.5pt,
-            rect(width: bw, height: 8.5pt, radius: 2pt, fill: c_before),
-            rect(width: aw, height: 8.5pt, radius: 2pt, fill: r.color),
+            spacing: 2pt,
+            rect(width: bw, height: 7.5pt, radius: 2pt, fill: c_before),
+            rect(width: aw, height: 7.5pt, radius: 2pt, fill: r.color),
           )
         ],
-        [#text(font: mono_font, size: 8.2pt, fill: fg_muted)[#r.note]],
+        [#text(font: mono_font, size: 7.5pt, fill: fg_muted)[#r.note]],
       )
-      v(8pt)
+      v(6.5pt)
     }}
     #grid(
       columns: (label_w, bar_area_w, note_w),
-      column-gutter: 8pt,
+      column-gutter: 7pt,
       [],
       [
         #line(length: bar_area_w, stroke: 0.6pt + c_grid)
-        #v(3pt)
+        #v(2.5pt)
         #grid(
           columns: (1fr, 1fr, 1fr, 1fr, auto),
           ..range(0, tick_count + 1).map(i => {{
             let tv = max_v * i / tick_count
             let lbl = if calc.round(tv) == tv {{ str(int(tv)) }} else {{ str(calc.round(tv, digits: 1)) }}
-            text(font: mono_font, size: 7.8pt, fill: fg_muted)[#lbl #unit]
+            text(font: mono_font, size: 7.2pt, fill: fg_muted)[#lbl]
           }})
         )
       ],
       [],
     )
     #if show_legend [
-      #v(9pt)
+      #v(7pt)
       #stack(
         dir: ltr,
-        spacing: 14pt,
-        [#box(width: 8pt, height: 8pt, radius: 1.5pt, fill: c_before) #h(4pt) #text(size: 8.5pt, fill: fg_muted)[Before (baseline)]],
-        [#box(width: 8pt, height: 8pt, radius: 1.5pt, fill: c_green) #h(4pt) #text(size: 8.5pt, fill: fg_muted)[After (this run)]],
-        [#box(width: 8pt, height: 8pt, radius: 1.5pt, fill: rgb("#f59e0b")) #h(4pt) #text(size: 8.5pt, fill: fg_muted)[Slower (>+5%)]],
-        [#box(width: 8pt, height: 8pt, radius: 1.5pt, fill: rgb("#ef4444")) #h(4pt) #text(size: 8.5pt, fill: fg_muted)[Gate/reg FAIL]],
+        spacing: 11pt,
+        [#box(width: 7pt, height: 7pt, radius: 1.5pt, fill: c_before) #h(3pt) #text(size: 7.8pt, fill: fg_muted)[Before (baseline)]],
+        [#box(width: 7pt, height: 7pt, radius: 1.5pt, fill: c_green) #h(3pt) #text(size: 7.8pt, fill: fg_muted)[After (this run)]],
+        [#box(width: 7pt, height: 7pt, radius: 1.5pt, fill: rgb("#f59e0b")) #h(3pt) #text(size: 7.8pt, fill: fg_muted)[Slower (>+5%)]],
+        [#box(width: 7pt, height: 7pt, radius: 1.5pt, fill: rgb("#ef4444")) #h(3pt) #text(size: 7.8pt, fill: fg_muted)[FAIL]],
       )
     ]
   ]
@@ -252,13 +252,13 @@ def build_typst(report: dict[str, Any]) -> str:
   width: 100%,
   fill: bg_card,
   stroke: 0.8pt + bd_card,
-  radius: 8pt,
-  inset: (x: 15pt, y: 13pt),
+  radius: 7pt,
+  inset: (x: 13pt, y: 11pt),
 )[
-  #text(size: 12pt, weight: "bold", fill: fg_main)[#title]
-  #v(2pt)
-  #text(size: 8.8pt, fill: fg_muted)[#desc]
-  #v(11pt)
+  #text(size: 10.8pt, weight: "bold", fill: fg_main)[#title]
+  #v(1.5pt)
+  #text(size: 8pt, fill: fg_muted)[#desc]
+  #v(9pt)
   #body
 ]
 
@@ -267,54 +267,54 @@ def build_typst(report: dict[str, Any]) -> str:
   columns: (1fr, auto),
   align: (left + horizon, right + horizon),
   [
-    #text(size: 14pt, weight: "bold", fill: fg_main)[Folio CI Performance Report]
-    #h(8pt)
-    #text(font: mono_font, size: 9pt, fill: fg_muted)[{typ_escape(branch)} @ {typ_escape(sha)}]
+    #text(size: 12.2pt, weight: "bold", fill: fg_main)[Folio CI Perf Report]
+    #h(6pt)
+    #text(font: mono_font, size: 7.8pt, fill: fg_muted)[{typ_escape(branch)} @ {typ_escape(sha)}]
   ],
   box(
     fill: rgb("{badge_color}").transparentize(82%),
     stroke: 0.8pt + rgb("{badge_color}"),
-    radius: 6pt,
-    inset: (x: 10pt, y: 4pt),
-  )[#text(font: mono_font, size: 9.5pt, weight: "bold", fill: rgb("{badge_color}"))[{overall} · {passed} pass / {failed} fail]],
+    radius: 5pt,
+    inset: (x: 8pt, y: 3pt),
+  )[#text(font: mono_font, size: 8.2pt, weight: "bold", fill: rgb("{badge_color}"))[{overall} · {passed}/{passed + failed}]],
 )
 
-#v(12pt)
+#v(9pt)
 
 // KPI row
 #grid(
   columns: (1fr, 1fr, 1fr, 1fr),
-  column-gutter: 10pt,
+  column-gutter: 7pt,
   {", ".join(kpis)},
 )
 
-#v(12pt)
+#v(9pt)
 
 #section_card(
-  "Book Open, Juggle & Loading Latency (Before vs After, ms)",
-  "Lower is better. Compares this run against docs/perf-baseline/suite-baseline.json.",
+  "Book Open, Juggle & Loading Latency (ms)",
+  "Lower is better. Compared against docs/perf-baseline/suite-baseline.json.",
   bar_chart({latency_rows}, {latency_max:.1f}, "ms", show_legend: true),
 )
 
-#v(12pt)
+#v(9pt)
 
 #section_card(
   "Peak Memory (RSS / HWM, MB)",
-  "Per-fixture memory ceilings keep RAM apples-to-apples across small, large, and stress EPUBs.",
+  "Per-fixture memory ceilings across small, large, and stress EPUBs.",
   bar_chart({mem_rows}, {mem_max:.1f}, "MB"),
 )
 
-#v(12pt)
+#v(9pt)
 
 #section_card(
-  "120 FPS Headless Frame CPU p95 (ms, budget <= 8.33 ms)",
-  "Rune frame encoding CPU time per scene (target <= 1.50 ms; 8.33 ms = one 120 Hz frame).",
+  "120 FPS Headless Frame CPU p95 (ms, budget <= 8.33)",
+  "Rune frame encoding CPU per scene (target <= 1.50 ms).",
   bar_chart({render_rows}, {render_max:.1f}, "ms"),
 )
 
-#v(10pt)
+#v(7pt)
 #align(center)[
-  #text(font: mono_font, size: 7.8pt, fill: fg_muted)[
+  #text(font: mono_font, size: 7.2pt, fill: fg_muted)[
     Host: {typ_escape(str(host.get('cpu_count', '?')))} cores · warmup={cfg.get('warmup', '?')} · runs={cfg.get('runs', '?')} · relative_check={cfg.get('relative_check', '?')}
   ]
 ]
