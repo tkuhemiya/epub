@@ -4,7 +4,7 @@
 use folio_core::Face;
 use folio_doc::{Baseline, Decoration, FontFamily, Span, TextAlign};
 use folio_layout::{Line, Measure, Paragraph};
-use rune::text::{Alignment, RichLayoutOptions, SpanStyle, measure_line_metrics_styled};
+use rune::text::{Alignment, RichLayoutOptions, measure_line_metrics_styled};
 use rune::tok::TextStyle;
 use rune::{Color, Family};
 
@@ -48,26 +48,13 @@ pub fn base_style(p: &Paragraph, face: Face) -> TextStyle {
     if p.style.family == FontFamily::Mono {
         style = style.mono();
     }
-    // Paragraph-level small caps reach the measurer through this style. Rune's
-    // `measure_line_metrics_styled` (rune-text `measure/widths.rs`, `layout_rich_with`) takes
-    // `Span` only — weight, size, italic, mono — not `SpanStyle` features or letter-spacing
-    // (`rune-text-types` `span/mod.rs` `Span`). Span-level `smcp` is drawn via
-    // [`small_cap_styles`]; extra tracking stays off those spans so lines cannot re-wrap.
     if p.style.small_caps {
         style = style.features("'smcp' 1").tracking(p.size * 0.04);
     }
     style
 }
 
-/// OpenType small caps on a run. Letter-spacing is omitted: the line measurer does not take
-/// `SpanStyle` (see [`base_style`]).
-pub fn small_cap_styles(spans: &[Span]) -> Vec<SpanStyle> {
-    spans
-        .iter()
-        .filter(|s| s.style.small_caps)
-        .map(|s| SpanStyle::new(s.range.start, s.range.end).feature(*b"smcp", 1))
-        .collect()
-}
+// Span-level smcp waits on Rune: measure_line_metrics_styled (rune-text measure/widths.rs:123) does not take SpanStyle features.
 
 /// Byte ranges that should draw a strikethrough.
 pub fn strike_ranges(spans: &[Span]) -> Vec<(usize, usize)> {
@@ -123,7 +110,7 @@ pub fn baseline_shifts(p: &Paragraph, spans: &[Span]) -> Vec<(std::ops::Range<us
 
 #[cfg(test)]
 mod tests {
-    use super::{base_style, small_cap_styles, strike_ranges};
+    use super::{base_style, strike_ranges};
     use folio_core::Face;
     use folio_doc::{Decoration, InlineStyle, Span, TextAlign};
     use folio_layout::Paragraph;
@@ -163,23 +150,6 @@ mod tests {
         let style = base_style(&p, Face::Literata);
         assert!(style.features.contains("smcp"));
         assert!((style.tracking - 0.8).abs() < 0.01);
-    }
-
-    #[test]
-    fn span_small_caps_turn_on_smcp_without_tracking() {
-        let spans = [Span {
-            range: 0..2,
-            style: InlineStyle {
-                small_caps: true,
-                ..InlineStyle::default()
-            },
-            link: None,
-            noteref: false,
-        }];
-        let styles = small_cap_styles(&spans);
-        assert_eq!(styles.len(), 1);
-        assert_eq!(styles[0].span_features(), &[(*b"smcp", 1)]);
-        assert!(styles[0].span_letter_spacing().is_none());
     }
 
     #[test]

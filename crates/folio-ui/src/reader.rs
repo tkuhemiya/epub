@@ -8,7 +8,7 @@ use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
-use crate::measure::{base_style, baseline_shifts, runs, small_cap_styles, strike_ranges};
+use crate::measure::{base_style, baseline_shifts, runs, strike_ranges};
 use crate::style::{CAPTION, TABULAR, color};
 use crate::turn;
 
@@ -124,7 +124,6 @@ fn item_view(
                 .font(base_style(paragraph, s.typography.face))
                 .color(ink)
                 .w(item.width + 2.0)
-                .span_styles(small_cap_styles(&spans))
                 .strikes(
                     strike_ranges(&spans)
                         .into_iter()

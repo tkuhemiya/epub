@@ -361,13 +361,19 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
     // DoD V4: one conversion feeds measuring and drawing, so Dark body weight and
     // small-caps tracking cannot re-wrap a measured line.
     let xhtml = concat!(
-        r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Caps</title></head>"#,
-        r#"<body><p style="font-variant: small-caps">"#,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Caps</title></head><body>"#,
+        r#"<p style="font-variant: small-caps">"#,
         "It was a dark and stormy night; the rain fell in torrents, except at occasional ",
         "intervals, when it was checked by a violent gust of wind which swept up the streets ",
         "(for it is in London that our scene lies), rattling along the housetops, and fiercely ",
         "agitating the scanty flame of the lamps that struggled against the darkness. ",
         "Twelve more words keep this wrapping across several lines of the column.",
+        "</p>",
+        "<p>It was a dark and stormy night; the rain fell in torrents, except at occasional ",
+        "intervals, when it was checked by a violent gust of wind which swept up the streets. ",
+        r#"Names such as <span style="font-variant: small-caps">"#,
+        "mrs saville of england and the roman year mdcccxviii and other abbreviations",
+        r#"</span> must not re-wrap when small-cap glyphs are wider than the letters they replace."#,
         "</p></body></html>",
     );
     let ch = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
@@ -406,6 +412,14 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
             .flatten()
             .any(|p| p.style.weight == 440 && p.style.small_caps),
         "Dark body with small caps should be prepared at weight 440"
+    );
+    assert!(
+        layout
+            .paragraphs
+            .iter()
+            .flatten()
+            .any(|p| { !p.style.small_caps && p.spans.iter().any(|s| s.style.small_caps) }),
+        "a normal paragraph should keep a small-caps span for the height check"
     );
     let page = &layout.pages[0];
     let mut text_items = 0usize;
