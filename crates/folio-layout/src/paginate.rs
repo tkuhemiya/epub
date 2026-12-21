@@ -1,10 +1,11 @@
 //! Filling pages with blocks: vertical margins, page breaks, orphans and widows, headings kept
 //! with what follows them.
 
-use folio_doc::{BlockContent, BlockRole, Chapter, Position, Span};
+use folio_doc::{BlockContent, BlockRole, Chapter, Position, TextAlign};
 
 use crate::Settings;
-use crate::paragraph::{Line, Measure, Paragraph, prepare};
+use crate::justify::justify;
+use crate::paragraph::{Fragment, Line, Measure, Paragraph, prepare};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemKind {
@@ -57,15 +58,14 @@ impl Layout {
             .saturating_sub(1)
     }
 
-    /// The text and runs to draw for a text item.
-    pub fn fragment(&self, item: &Item) -> Option<(&Paragraph, String, Vec<Span>)> {
+    /// What to draw for a text item, and the paragraph it comes from.
+    pub fn fragment(&self, item: &Item) -> Option<(&Paragraph, Fragment)> {
         let ItemKind::Text { first, last } = item.kind else {
             return None;
         };
         let paragraph = self.paragraphs.get(item.block)?.as_ref()?;
         let lines = self.lines.get(item.block)?.get(first..last)?;
-        let (text, spans) = paragraph.fragment(lines);
-        Some((paragraph, text, spans))
+        Some((paragraph, paragraph.fragment(lines)))
     }
 }
 
@@ -170,7 +170,7 @@ pub fn paginate(
                     continue;
                 };
                 let inner = (width - para.inset_left - para.inset_right).max(width * 0.5);
-                lines = measure.lines(&para, inner);
+                lines = break_lines(&para, inner, measure);
                 f.gap = f.gap.max(spacing.top);
                 place_lines(&mut f, &para, &lines, index, inner, role);
                 f.gap = spacing.bottom;
@@ -238,6 +238,16 @@ pub fn paginate(
         paragraphs,
         lines: all_lines,
         pages: f.pages,
+    }
+}
+
+/// The paragraph's lines at `width`: as measured, or justified total-fit (T7).
+fn break_lines(para: &Paragraph, width: f32, measure: &mut dyn Measure) -> Vec<Line> {
+    let lines = measure.lines(para, width);
+    if para.align == TextAlign::Justify {
+        justify(para, lines, width, measure)
+    } else {
+        lines
     }
 }
 

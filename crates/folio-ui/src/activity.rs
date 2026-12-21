@@ -4,7 +4,7 @@
 
 use folio_core::{History, Shade, weekday};
 use rune::tok::TextStyle;
-use rune::{BackGestureEvent, Color, Cx, Drag, El, LocalTime, Tx, col, el, row, text};
+use rune::{BackGestureEvent, Color, Cx, Drag, El, Icon, LocalTime, Tx, col, el, icon, row, text};
 
 use crate::State;
 use crate::style::{BODY, CAPTION, HEADLINE, STAT, color};
@@ -140,11 +140,30 @@ pub fn view(s: &State, a: &Activity, cx: &mut Cx<State>) -> El {
         .child(detail(a, inner, ink, muted))
 }
 
+static ARROW_BACK: Icon = Icon {
+    name: "folio-arrow-back",
+    view: 24.0,
+    body: r#"<path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 fn header(ink: Color, reading: bool) -> El {
+    let label = if reading { "Back to reading" } else { "Back" };
     row()
         .w_full()
         .center_y()
         .gap(12.0)
+        .child(
+            row()
+                .key("activity-done")
+                .size(48.0, 48.0)
+                .center()
+                .radius(24.0)
+                .fill(ink.alpha(0.08))
+                .role("button")
+                .label(label)
+                .child(icon(&ARROW_BACK, 24.0).color(ink))
+                .on_press(|s: &mut State| s.activity = None),
+        )
         .child(
             text("Reading activity")
                 .key("activity-title")
@@ -153,22 +172,6 @@ fn header(ink: Color, reading: bool) -> El {
                 .grow(1.0)
                 .shrink()
                 .wrap(),
-        )
-        .child(
-            row()
-                .key("activity-done")
-                .h(48.0)
-                .px(16.0)
-                .center()
-                .radius(24.0)
-                .fill(ink.alpha(0.08))
-                .role("button")
-                .child(
-                    text(if reading { "Back to reading" } else { "Back" })
-                        .font(CAPTION)
-                        .color(ink),
-                )
-                .on_press(|s: &mut State| s.activity = None),
         )
 }
 

@@ -256,14 +256,25 @@ fn the_activity_header_fits_a_narrow_phone() {
         .find(|e| e.key.as_deref() == Some("activity-done"))
         .unwrap();
     assert!(
-        title.rect[0] + title.rect[2] + 10.0 <= done.rect[0],
-        "title right {} collides with button left {}",
-        title.rect[0] + title.rect[2],
-        done.rect[0]
+        done.rect[0] + done.rect[2] + 10.0 <= title.rect[0],
+        "back button right {} collides with title left {}",
+        done.rect[0] + done.rect[2],
+        title.rect[0]
     );
     assert!(
-        done.rect[0] + done.rect[2] <= 384.0 - 18.0,
-        "button right {} overflows screen margin",
-        done.rect[0] + done.rect[2]
+        done.rect[2] >= 48.0 && done.rect[3] >= 48.0,
+        "back button is {}x{} dp (must be >= 48x48)",
+        done.rect[2],
+        done.rect[3]
+    );
+    assert!(
+        title.rect[0] + title.rect[2] <= 384.0 - 18.0,
+        "title right {} overflows screen margin",
+        title.rect[0] + title.rect[2]
+    );
+    assert!(
+        title.rect[3] < 45.0,
+        "title wrapped unexpectedly on 384 dp: height {} pt",
+        title.rect[3]
     );
 }
