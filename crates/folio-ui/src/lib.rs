@@ -6,6 +6,7 @@ mod home;
 mod measure;
 mod reader;
 mod style;
+mod turn;
 
 use std::rc::Rc;
 
@@ -16,6 +17,7 @@ use rune::{Cx, El};
 pub use book::{Book, Resources, Spot, Turn};
 pub use fonts::{FAMILIES, FONTS, measuring_fonts};
 pub use measure::RuneMeasure;
+pub use turn::PageMove;
 
 /// Where reading positions go. The app implements it over its library; the UI only calls it.
 pub trait Shelf: std::fmt::Debug {
@@ -39,6 +41,8 @@ pub struct State {
     pub shelf: Option<Rc<dyn Shelf>>,
     /// Rune's image cache, created in `setup` with the app's waker.
     pub images: Option<Images>,
+    /// The last page turn, which the page transition follows.
+    pub last_move: PageMove,
 }
 
 /// Rune's image cache, wrapped so `State` can stay `Debug`.
@@ -107,7 +111,30 @@ impl State {
         } else {
             Turn::Forward
         };
-        if book.turn(turn)
+        self.turn_page(PageMove {
+            turn,
+            vertical: false,
+        });
+    }
+
+    /// DoD I1: a finished swipe turns the page; left or up goes forward, right or down back.
+    /// Returns false when the drag was too short to be a swipe (it is a tap then).
+    pub fn swipe(&mut self, dx: f32, dy: f32) -> bool {
+        let Some(m) = turn::swipe(dx, dy) else {
+            return false;
+        };
+        if self.menu {
+            self.menu = false;
+        } else {
+            self.turn_page(m);
+        }
+        true
+    }
+
+    fn turn_page(&mut self, m: PageMove) {
+        let Some(book) = &mut self.book else { return };
+        self.last_move = m;
+        if book.turn(m.turn)
             && let Some(shelf) = &self.shelf
         {
             shelf.save_spot(&book.id, book.at);

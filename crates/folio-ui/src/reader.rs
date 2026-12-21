@@ -4,12 +4,13 @@ use folio_core::{Face, ThemeMode};
 use folio_doc::TextAlign;
 use folio_layout::{Item, ItemKind, Layout};
 use rune::tok::TextStyle;
-use rune::{Color, Cx, El, Family, Tx, col, el, rich, row, text};
+use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
 use crate::measure::{base_style, baseline_shifts, runs};
 use crate::style::{CAPTION, color};
+use crate::turn;
 
 pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     let palette = s.theme.palette(cx.system_dark());
@@ -29,11 +30,18 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             if let Some(p) = tx.press_point() {
                 s.tap(p.x, p.y);
             }
+        })
+        .on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+            if d.phase == Phase::Up && !d.cancelled() {
+                s.swipe(d.dx, d.dy);
+            }
         });
 
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
         let page = layout.page_of(book.at.pos);
-        if let Some(page) = layout.pages.get(page) {
+        if let Some(sheet_page) = layout.pages.get(page) {
+            let page_index = page;
+            let page = sheet_page;
             // A page holding a single image (a cover, a plate) shows it centred.
             let lone_image = matches!(page.items.as_slice(), [item] if matches!(item.kind, ItemKind::Image { .. }));
             let drop = if lone_image {
@@ -43,14 +51,23 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             } else {
                 0.0
             };
+            // N2: the page is one sheet keyed by where it is in the book, so a turn swaps sheets
+            // instead of morphing each line into the line that replaces it.
+            let mut sheet = el()
+                .key(format!("page-{}-{page_index}", book.at.chapter))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .transition(turn::arrive(s.last_move));
             for (i, item) in page.items.iter().enumerate() {
                 if let Some(e) = item_view(s, book, &layout, item, ink) {
-                    root = root.child(
+                    sheet = sheet.child(
                         e.key(format!("item-{i}"))
                             .absolute(left + item.x, column_top + drop + item.y),
                     );
                 }
             }
+            root = root.child(sheet).child_exit(turn::leave(s.last_move));
         }
     }
 
