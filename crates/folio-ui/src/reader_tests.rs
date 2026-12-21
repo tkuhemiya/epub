@@ -165,3 +165,68 @@ fn default_body_text_meets_the_x_height_target() {
         s.font_size() * crate::fonts::x_height(s.typography.face) * crate::MM_PER_POINT;
     assert!((1.45..1.6).contains(&x_height_mm), "{x_height_mm} mm");
 }
+
+fn swipe(rt: &mut Runtime<State>, from: (f32, f32), to: (f32, f32)) {
+    rt.pointer_down(from.0, from.1);
+    for i in 1..=8u8 {
+        let t = f32::from(i) / 8.0;
+        rt.pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        rt.frame(0.008);
+    }
+    rt.pointer_up(to.0, to.1);
+    rt.frame(0.016);
+}
+
+#[test]
+fn swipes_turn_pages_on_either_axis_and_never_double_as_taps() {
+    // DoD I1: swipe up or left goes forward, down or right goes back, one page each.
+    let mut rt = reader(ThemeMode::Light);
+    let start = at(&rt);
+    swipe(&mut rt, (206.0, 700.0), (206.0, 250.0));
+    let one = at(&rt);
+    assert!(one > start, "swipe up should turn forward");
+    swipe(&mut rt, (330.0, 450.0), (60.0, 450.0));
+    let two = at(&rt);
+    assert!(two > one, "swipe left should turn forward");
+    swipe(&mut rt, (206.0, 250.0), (206.0, 700.0));
+    assert_eq!(at(&rt), one, "swipe down should go back exactly one page");
+    swipe(&mut rt, (60.0, 450.0), (330.0, 450.0));
+    assert_eq!(
+        at(&rt),
+        start,
+        "swipe right should go back exactly one page"
+    );
+    assert!(
+        !rt.state.menu,
+        "a swipe through the centre must not open the menu"
+    );
+}
+
+#[test]
+fn a_turn_swaps_whole_pages_within_150_ms() {
+    // DoD N2: the old page leaves as one sheet and is gone within 150 ms; lines never morph.
+    let mut rt = reader(ThemeMode::Light);
+    let first = rt.find("page-0-0").is_some();
+    assert!(first, "page sheet missing");
+    tap(&mut rt, 380.0, 450.0);
+    assert!(
+        rt.find("page-0-1").is_some(),
+        "the next page should mount as its own sheet"
+    );
+    assert!(
+        mounted(&rt, "page-0-0"),
+        "the old page should leave as a sheet, not vanish"
+    );
+    for _ in 0..9 {
+        rt.frame(0.016);
+    }
+    assert!(
+        !mounted(&rt, "page-0-0"),
+        "the old page is still on screen after 150 ms"
+    );
+}
+
+/// Whether a keyed node is still in the tree, leaving ones included (`find` skips those).
+fn mounted(rt: &Runtime<State>, key: &str) -> bool {
+    rt.tree.nodes.iter().any(|n| n.key.as_deref() == Some(key))
+}
