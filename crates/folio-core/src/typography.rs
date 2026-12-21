@@ -81,6 +81,10 @@ impl Face {
             Face::Atkinson => "atkinson",
         }
     }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|face| face.id() == id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -101,6 +105,8 @@ pub struct Typography {
     pub letter_spacing_em: f32,
     pub word_spacing_em: f32,
     pub bionic: bool,
+    /// Optical body weight. Dark and Night use 440 so light ink doesn't look thin (V4).
+    pub body_weight: u16,
 }
 
 impl Typography {
@@ -143,6 +149,7 @@ impl Default for Typography {
             letter_spacing_em: 0.0,
             word_spacing_em: 0.0,
             bionic: false,
+            body_weight: 400,
         }
     }
 }
@@ -174,5 +181,14 @@ mod tests {
         let t = Typography::default();
         assert!(!t.bionic);
         assert_eq!(t.align, super::Align::Left);
+    }
+
+    #[test]
+    fn face_ids_round_trip() {
+        use super::Face;
+        for face in Face::ALL {
+            assert_eq!(Face::from_id(face.id()), Some(face));
+        }
+        assert_eq!(Face::from_id("comic-sans"), None);
     }
 }

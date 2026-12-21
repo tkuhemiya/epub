@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use folio_core::{History, PageRead, local_day};
+use folio_core::{Face, History, PageRead, ThemeMode, Typography, local_day};
 use folio_doc::{Position, Styling};
 use folio_epub::Epub;
 use folio_library::{Library, LoggedPage, SavedSpot, sha256_hex};
@@ -108,6 +108,24 @@ impl Shelf for LibraryShelf {
         };
         // A failed save keeps the previous position; nothing useful to show mid-page.
         let _kept_previous = self.library.save_spot(book, saved);
+    }
+
+    fn save_prefs(&self, theme: ThemeMode, typography: Typography) {
+        // A failed write keeps the last saved theme; the current session already has the pick.
+        let _kept_previous = self.library.save_prefs(theme.id(), typography.face.id());
+    }
+
+    fn prefs(&self) -> Option<(ThemeMode, Typography)> {
+        let (theme, face) = self.library.prefs()?;
+        let theme = ThemeMode::from_id(&theme)?;
+        let face = Face::from_id(&face)?;
+        Some((
+            theme,
+            Typography {
+                face,
+                ..Typography::default()
+            },
+        ))
     }
 }
 

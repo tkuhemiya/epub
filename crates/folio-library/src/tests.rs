@@ -114,6 +114,17 @@ fn the_reading_log_keeps_pages_in_order_and_skips_a_torn_line() {
     std::fs::remove_dir_all(lib.root()).unwrap();
 }
 
+#[test]
+fn theme_and_face_prefs_survive_a_reopen() {
+    let lib = temp_library("prefs");
+    assert_eq!(lib.prefs(), None);
+    lib.save_prefs("night", "garamond").unwrap();
+    lib.save_prefs("dark", "inter").unwrap();
+    let reopened = Library::new(lib.root());
+    assert_eq!(reopened.prefs(), Some(("dark".into(), "inter".into())));
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}
+
 // The app reopens the last book on start; a book no longer in the library isn't offered.
 #[test]
 fn the_last_opened_book_is_remembered_while_it_exists() {

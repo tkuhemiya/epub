@@ -8,6 +8,7 @@
 //!
 //! - `books/<id>.epub`: the private copy.
 //! - `positions/<id>`: `chapter block byte`, replaced atomically on every page turn.
+//! - `prefs`: `theme face`, replaced atomically like positions, so theme and type survive a relaunch.
 //! - `reading-log`: one line per page read (R1), appended.
 //! - `last`: the id of the book opened most recently, so the app reopens it.
 
@@ -106,6 +107,25 @@ impl Library {
         let id = fs::read_to_string(self.root.join("last")).ok()?;
         let id = id.trim();
         (!id.is_empty() && self.book_path(id).exists()).then(|| id.to_owned())
+    }
+
+    /// Saves the reader's theme and typeface. Replaced in one rename, like positions.
+    ///
+    /// # Errors
+    /// When the file can't be written.
+    pub fn save_prefs(&self, theme: &str, face: &str) -> io::Result<()> {
+        let line = format!("{theme} {face}\n");
+        write_atomic(&self.root.join("prefs"), line.as_bytes())
+    }
+
+    /// The saved theme and typeface ids, if any.
+    #[must_use]
+    pub fn prefs(&self) -> Option<(String, String)> {
+        let text = fs::read_to_string(self.root.join("prefs")).ok()?;
+        let mut parts = text.split_whitespace().map(str::to_owned);
+        let theme = parts.next()?;
+        let face = parts.next()?;
+        Some((theme, face))
     }
 
     /// The saved position in book `id`, if any.

@@ -8,7 +8,7 @@ use crate::style::{BODY, CAPTION, HEADLINE, color};
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let palette = s.theme.palette(cx.system_dark());
     let ink = color(palette.text);
-    let muted = ink.alpha(0.62);
+    let muted = color(palette.muted);
     let [top, right, bottom, left] = cx.safe_area();
 
     let hint = if s.opened.is_some() {
@@ -45,11 +45,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             row()
                 .key("home-activity")
                 .mt(18.0)
-                .h(38.0)
+                .h(48.0)
                 .px(16.0)
                 .center()
-                .radius(19.0)
+                .radius(24.0)
                 .fill(ink.alpha(0.06))
+                .role("button")
                 .child(text("Reading activity").font(CAPTION).color(ink))
                 .on_press(|s: &mut State| s.open_activity()),
         );

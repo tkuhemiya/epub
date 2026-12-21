@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use folio_core::ThemeMode;
 use rune::{Env, Runtime};
 
-use crate::{Book, State, view};
+use crate::{Book, Shelf, Spot, State, view};
 
 const S24_FE: (f32, f32) = (412.0, 892.0);
 
@@ -102,4 +102,29 @@ fn reading_chrome_is_off_on_home_and_activity() {
     assert!(s.reading_chrome());
     s.open_activity();
     assert!(!s.reading_chrome());
+}
+
+#[derive(Debug)]
+struct EmptyShelf;
+
+impl Shelf for EmptyShelf {
+    fn save_spot(&self, _book: &str, _spot: Spot) {}
+}
+
+#[test]
+fn the_home_activity_button_is_48dp() {
+    let rt = runtime(
+        State {
+            shelf: Some(std::rc::Rc::new(EmptyShelf)),
+            ..State::default()
+        },
+        false,
+    );
+    let btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("home-activity"))
+        .unwrap();
+    assert!(btn.rect[3] >= 48.0, "home activity is {} dp", btn.rect[3]);
+    assert_eq!(btn.role, "button");
 }

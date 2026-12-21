@@ -1,6 +1,6 @@
 //! The reading screen: one page, edge to edge, tap zones, a thin progress bar (DoD N1, N5, I1).
 
-use folio_core::{Face, ThemeMode};
+use folio_core::{Face, Palette, ThemeMode};
 use folio_doc::TextAlign;
 use folio_layout::{Item, ItemKind, Layout};
 use rune::tok::TextStyle;
@@ -8,16 +8,17 @@ use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
-use crate::measure::{base_style, baseline_shifts, runs};
-use crate::style::{CAPTION, color};
+use crate::measure::{base_style, baseline_shifts, runs, strike_ranges};
+use crate::style::{CAPTION, TABULAR, color};
 use crate::turn;
 
 pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     let palette = s.theme.palette(cx.system_dark());
     let ink = color(palette.text);
+    let oled = palette.oled();
     let (width, height) = cx.window_size();
     let [top, _, bottom, _] = cx.safe_area();
-    let settings = s.page_settings(width, height, top, bottom);
+    let settings = s.page_settings(width, height, top, bottom, cx.system_dark());
     let left = settings.side_margin();
     let column_top = settings.geometry.inset_top;
 
@@ -58,16 +59,16 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
-                .transition(turn::arrive(s.last_move));
+                .transition(turn::arrive(s.last_move, oled));
             for (i, item) in page.items.iter().enumerate() {
-                if let Some(e) = item_view(s, book, &layout, item, ink) {
+                if let Some(e) = item_view(s, book, &layout, item, ink, palette) {
                     sheet = sheet.child(
                         e.key(format!("item-{i}"))
                             .absolute(left + item.x, column_top + drop + item.y),
                     );
                 }
             }
-            root = root.child(sheet).child_exit(turn::leave(s.last_move));
+            root = root.child(sheet).child_exit(turn::leave(s.last_move, oled));
         }
     }
 
@@ -100,19 +101,19 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
                 .backdrop_blur(6.0)
                 .fill(page.alpha(0.3)),
         );
-        root = root.child(menu(
-            s,
-            book,
-            ink,
-            color(palette.page),
-            width,
-            height - bottom,
-        ));
+        root = root.child(menu(s, book, palette, ink, width, height - bottom));
     }
     root
 }
 
-fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -> Option<El> {
+fn item_view(
+    s: &State,
+    book: &Book,
+    layout: &Layout,
+    item: &Item,
+    ink: Color,
+    palette: Palette,
+) -> Option<El> {
     match &item.kind {
         ItemKind::Text { .. } => {
             let (paragraph, content, spans) = layout.fragment(item)?;
@@ -122,7 +123,12 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
             let mut e = rich(content, runs)
                 .font(base_style(paragraph, s.typography.face))
                 .color(ink)
-                .w(item.width + 2.0);
+                .w(item.width + 2.0)
+                .strikes(
+                    strike_ranges(&spans)
+                        .into_iter()
+                        .map(|(a, b)| (a, b, Some(ink))),
+                );
             e = match paragraph.align {
                 TextAlign::Center => e.align(rune::Align::Center),
                 TextAlign::End => e.align(rune::Align::End),
@@ -133,14 +139,22 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
             }
             Some(e)
         }
-        ItemKind::Image { path, .. }
+        ItemKind::Image { path, alt }
             if let Some(img) = s.images.as_ref().and_then(|c| book.image(path, &c.0)) =>
         {
+            let label = if alt.is_empty() {
+                "Image".to_owned()
+            } else {
+                alt.clone()
+            };
             Some(
                 el().size(item.width, item.height)
                     .radius(2.0)
                     .clip_rounded(2.0)
-                    .pixels(img.pixels()),
+                    .pixels(img.pixels())
+                    .opacity(if palette.oled() { 0.8 } else { 1.0 })
+                    .role("image")
+                    .label(label),
             )
         }
         ItemKind::Image { alt, .. } => Some(
@@ -149,6 +163,12 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
                 .radius(6.0)
                 .fill(ink.alpha(0.06))
                 .center()
+                .role("image")
+                .label(if alt.is_empty() {
+                    "Image".to_owned()
+                } else {
+                    alt.clone()
+                })
                 .child(
                     text(if alt.is_empty() {
                         "Image".to_owned()
@@ -156,7 +176,7 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
                         alt.clone()
                     })
                     .font(CAPTION)
-                    .color(ink.alpha(0.5)),
+                    .color(color(palette.muted)),
                 ),
         ),
         ItemKind::Rule => Some(
@@ -167,30 +187,74 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
     }
 }
 
-/// A rounded choice in the menu, filled when selected.
+/// 48 dp hit target around a 38 dp pill, so the look stays the same.
 fn chip(key: String, label: El, selected: bool, ink: Color) -> El {
     row()
         .key(key)
-        .h(38.0)
-        .px(14.0)
+        .h(48.0)
         .center()
-        .radius(19.0)
-        .fill(if selected {
-            ink.alpha(0.16)
-        } else {
-            ink.alpha(0.05)
-        })
-        .child(label)
+        .role("button")
+        .a11y_selected(selected)
+        .child(
+            row()
+                .h(38.0)
+                .px(14.0)
+                .center()
+                .radius(19.0)
+                .fill(if selected {
+                    ink.alpha(0.16)
+                } else {
+                    ink.alpha(0.05)
+                })
+                .child(label),
+        )
 }
 
-fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32) -> El {
-    let height = 372.0;
+/// A theme swatch painted in that theme's page and text colours, with a ring when selected.
+fn theme_chip(key: &'static str, label: &'static str, mode: ThemeMode, selected: bool) -> El {
+    let pal = mode.palette(false);
+    let fill = color(pal.page);
+    let ink = color(pal.text);
+    let ring = if selected { 2.0 } else { 1.0 };
+    let ring_ink = if selected { ink } else { ink.alpha(0.28) };
+    row()
+        .key(key)
+        .h(48.0)
+        .grow(1.0)
+        .center()
+        .role("button")
+        .a11y_selected(selected)
+        .child(
+            row()
+                .h(38.0)
+                .w_full()
+                .center()
+                .radius(19.0)
+                .fill(fill)
+                .border(ring, ring_ink)
+                .child(text(label).font(CAPTION).color(ink)),
+        )
+}
+
+fn chapter_line(book: &Book) -> String {
     let percent = (book.progress() * 100.0).round();
-    let chapter = format!(
-        "Chapter {} of {} · {percent}%",
-        book.at.chapter + 1,
-        book.chapters.len()
-    );
+    book.chapters
+        .get(book.at.chapter)
+        .and_then(|c| c.title.as_deref())
+        .filter(|t| !t.is_empty())
+        .map_or_else(
+            || {
+                format!(
+                    "Chapter {} of {} · {percent}%",
+                    book.at.chapter + 1,
+                    book.chapters.len()
+                )
+            },
+            |title| format!("{title} · {percent}%"),
+        )
+}
+
+fn theme_row(s: &State) -> El {
     let mut themes = row().gap(8.0);
     for (key, label, mode) in [
         ("theme-light", "Light", ThemeMode::Light),
@@ -198,12 +262,15 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         ("theme-dark", "Dark", ThemeMode::Dark),
         ("theme-night", "Night", ThemeMode::Night),
     ] {
-        let label = text(label).font(CAPTION).color(ink);
         themes = themes.child(
-            chip(key.to_owned(), label, s.theme == mode, ink)
-                .on_press(move |s: &mut State| s.theme = mode),
+            theme_chip(key, label, mode, s.theme == mode)
+                .on_press(move |s: &mut State| s.set_theme(mode)),
         );
     }
+    themes
+}
+
+fn face_grid(s: &State, ink: Color) -> El {
     // DoD T11: each face named in itself, at Inter's x-height so they look the same size (T3).
     let caption_x = CAPTION.size * crate::fonts::x_height(folio_core::Face::Inter);
     let mut faces = col().gap(8.0);
@@ -223,12 +290,19 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
                     s.typography.face == face,
                     ink,
                 )
-                .on_press(move |s: &mut State| s.typography.face = face),
+                .on_press(move |s: &mut State| s.set_face(face)),
             );
         }
         faces = faces.child(line);
     }
-    let muted = ink.alpha(0.6);
+    faces
+}
+
+fn menu(s: &State, book: &Book, palette: Palette, ink: Color, width: f32, bottom: f32) -> El {
+    let height = 400.0;
+    let chapter = chapter_line(book);
+    let muted = color(palette.muted);
+    let sheet = color(palette.sheet());
     // A small heading over each group keeps theme, font and the activity button apart.
     let heading = |label: &str| {
         text(label.to_owned())
@@ -237,22 +311,25 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
                 weight: 600.0,
                 ..CAPTION
             })
-            .color(ink.alpha(0.5))
+            .color(muted)
     };
     let activity = row()
         .key("open-activity")
         .w_full()
-        .h(44.0)
+        .h(48.0)
         .center()
-        .radius(22.0)
+        .radius(24.0)
         .border(1.0, ink.alpha(0.18))
+        .role("button")
         .child(text("Reading activity").font(CAPTION).color(ink))
         .on_press(|s: &mut State| s.open_activity());
     col()
         .key("menu")
         .absolute(0.0, bottom - height)
         .size(width, height)
-        .fill(page)
+        .corners([20.0, 20.0, 0.0, 0.0])
+        .clip_corners([20.0, 20.0, 0.0, 0.0])
+        .fill(sheet)
         .px(24.0)
         .py(16.0)
         .gap(16.0)
@@ -269,10 +346,15 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
                         })
                         .color(ink),
                 )
-                .child(text(chapter).font(CAPTION).color(muted)),
+                .child(text(chapter).key("menu-chapter").font(TABULAR).color(muted)),
         )
-        .child(col().gap(8.0).child(heading("Theme")).child(themes))
-        .child(col().gap(8.0).child(heading("Font")).child(faces))
+        .child(col().gap(8.0).child(heading("Theme")).child(theme_row(s)))
+        .child(
+            col()
+                .gap(8.0)
+                .child(heading("Font"))
+                .child(face_grid(s, ink)),
+        )
         .child(el().w_full().h(1.0).fill(ink.alpha(0.1)))
         .child(activity)
 }
