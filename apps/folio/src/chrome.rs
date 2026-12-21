@@ -87,18 +87,25 @@ impl Idle {
 
     /// Write the marker only when hide/awake changed, or on a page turn (new mtime).
     ///
-    /// If `cache` is `None` (Android dirs not captured yet), remember nothing so the next
-    /// call retries. View stays cheap: no `fs::read`.
-    pub fn sync(&mut self, cache: Option<&Path>, now_ms: u64, force: bool) {
+    /// If every path is missing (Android dirs not captured yet), remember nothing so the next
+    /// call retries. View stays cheap: no `fs::read`. A successful write to any path counts:
+    /// Kotlin reads `cacheDir` then `filesDir`.
+    pub fn sync(&mut self, dirs: &[PathBuf], now_ms: u64, force: bool) {
         let want = self.desired(now_ms);
         let bump_mtime = force && want != OnDisk::Absent;
         if self.written == Some(want) && !bump_mtime {
             return;
         }
-        let Some(cache) = cache else {
+        if dirs.is_empty() {
             return;
-        };
-        if write_marker(cache, want) {
+        }
+        let mut ok = false;
+        for dir in dirs {
+            if write_marker(dir, want) {
+                ok = true;
+            }
+        }
+        if ok {
             self.written = Some(want);
         }
     }
@@ -130,7 +137,7 @@ pub fn now_ms() -> u64 {
 pub fn frame(reading: bool, now_ms: u64) {
     with_idle(|idle| {
         idle.set_reading(reading, now_ms);
-        idle.sync(cache_dir().as_deref(), now_ms, false);
+        idle.sync(&marker_dirs(), now_ms, false);
     });
 }
 
@@ -138,7 +145,7 @@ pub fn frame(reading: bool, now_ms: u64) {
 pub fn page_turn(now_ms: u64) {
     with_idle(|idle| {
         idle.page_turn(now_ms);
-        idle.sync(cache_dir().as_deref(), now_ms, true);
+        idle.sync(&marker_dirs(), now_ms, true);
     });
 }
 
@@ -150,19 +157,29 @@ fn with_idle(f: impl FnOnce(&mut Idle)) {
     });
 }
 
-fn cache_dir() -> Option<PathBuf> {
+/// Kotlin `cacheDir` (from the hint or Rune) and `filesDir`, de-duplicated.
+///
+/// Last-book-on-launch already needs both Rune dirs for `AppDirs`, so a missing
+/// `cache_dir()` is unlikely; writing both still covers a cache/files mismatch.
+fn marker_dirs() -> Vec<PathBuf> {
     #[cfg(target_os = "android")]
     {
         let files = rune::android::files_dir();
-        files
+        let cache = files
             .as_deref()
             .and_then(read_cache_hint)
-            .or_else(|| rune::android::cache_dir())
-            .or(files)
+            .or_else(rune::android::cache_dir);
+        let mut dirs = Vec::new();
+        for dir in [cache, files].into_iter().flatten() {
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+        dirs
     }
     #[cfg(not(target_os = "android"))]
     {
-        None
+        Vec::new()
     }
 }
 
@@ -237,7 +254,7 @@ mod tests {
         let marker = dir.join("folio_reading");
         let mut idle = Idle::new();
         idle.set_reading(true, 1_000);
-        idle.sync(Some(dir.as_path()), 1_000, false);
+        idle.sync(std::slice::from_ref(&dir), 1_000, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         let _cleared = std::fs::remove_dir_all(dir);
     }
@@ -248,9 +265,9 @@ mod tests {
         let dir = tmp("retry");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        idle.sync(None, 0, false);
+        idle.sync(&[], 0, false);
         assert!(!dir.join("folio_reading").exists());
-        idle.sync(Some(dir.as_path()), 0, false);
+        idle.sync(std::slice::from_ref(&dir), 0, false);
         assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
         let _cleared = std::fs::remove_dir_all(dir);
     }
@@ -262,22 +279,22 @@ mod tests {
         let marker = dir.join("folio_reading");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        idle.sync(Some(dir.as_path()), 0, false);
+        idle.sync(std::slice::from_ref(&dir), 0, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         std::fs::write(&marker, b"SENTINEL").unwrap();
-        idle.sync(Some(dir.as_path()), 0, false);
+        idle.sync(std::slice::from_ref(&dir), 0, false);
         assert_eq!(
             std::fs::read(&marker).unwrap(),
             b"SENTINEL",
             "unchanged view must not touch the file"
         );
-        idle.sync(Some(dir.as_path()), IDLE_MS, false);
+        idle.sync(std::slice::from_ref(&dir), IDLE_MS, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"0");
         idle.page_turn(IDLE_MS);
-        idle.sync(Some(dir.as_path()), IDLE_MS, true);
+        idle.sync(std::slice::from_ref(&dir), IDLE_MS, true);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         idle.set_reading(false, IDLE_MS);
-        idle.sync(Some(dir.as_path()), IDLE_MS, false);
+        idle.sync(std::slice::from_ref(&dir), IDLE_MS, false);
         assert!(!marker.exists());
         let _cleared = std::fs::remove_dir_all(dir);
     }
@@ -299,8 +316,22 @@ mod tests {
         let dir = tmp("parent").join("not-yet");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        idle.sync(Some(dir.as_path()), 0, false);
+        idle.sync(std::slice::from_ref(&dir), 0, false);
         assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
         let _cleared = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    // DoD A1, A5: Kotlin may read cacheDir or filesDir; one successful write is enough.
+    #[test]
+    fn sync_writes_every_marker_directory() {
+        let cache = tmp("both-cache");
+        let files = tmp("both-files");
+        let mut idle = Idle::new();
+        idle.set_reading(true, 0);
+        idle.sync(&[cache.clone(), files.clone()], 0, false);
+        assert_eq!(std::fs::read(cache.join("folio_reading")).unwrap(), b"1");
+        assert_eq!(std::fs::read(files.join("folio_reading")).unwrap(), b"1");
+        let _cleared_cache = std::fs::remove_dir_all(cache);
+        let _cleared_files = std::fs::remove_dir_all(files);
     }
 }

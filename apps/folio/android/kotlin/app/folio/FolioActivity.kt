@@ -132,10 +132,13 @@ class FolioActivity : RuneActivity() {
 
     private fun markerFile(): File {
         val cached = File(cacheDir, MARKER)
-        if (cached.isFile) {
-            return cached
+        val files = File(filesDir, MARKER)
+        return when {
+            cached.isFile && files.isFile ->
+                if (cached.lastModified() >= files.lastModified()) cached else files
+            cached.isFile -> cached
+            else -> files
         }
-        return File(filesDir, MARKER)
     }
 
     private fun applyChrome() {
