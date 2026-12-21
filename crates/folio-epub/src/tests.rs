@@ -86,3 +86,13 @@ fn a_file_that_is_not_a_zip_is_rejected() {
         Err(EpubError::Zip(_))
     ));
 }
+
+#[test]
+fn spine_sizes_and_resource_prefix_avoid_full_reads() {
+    let mut book = Epub::open(Cursor::new(sample())).unwrap();
+    assert_eq!(book.spine_sizes(), [10, 10]);
+    assert_eq!(
+        book.resource_prefix("OEBPS/text/ch1.xhtml", 5).unwrap(),
+        b"<p>On"
+    );
+}

@@ -2,7 +2,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::Cursor;
+use std::fs::File;
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -10,8 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use folio_core::{Face, History, PageRead, ThemeMode, Typography, local_day};
 use folio_doc::{Position, Styling};
 use folio_epub::Epub;
-use folio_library::{BookMeta, Library, LoggedPage, SavedSpot, sha256_hex};
-use folio_ui::{Book, LibraryBook, Resources, Shelf, Spot, State};
+use folio_library::{BookMeta, Library, LoggedPage, SavedSpot, load_chapter, sha256_hex};
+use folio_ui::{Book, ChapterLoader, LibraryBook, Resources, Shelf, Spot, State};
 
 /// Copied from a `content://` URI by `FolioActivity` (DoD L7).
 const INCOMING: &str = "incoming.epub";
@@ -142,8 +143,9 @@ impl Shelf for LibraryShelf {
     }
 
     fn load_book(&self, id: &str) -> Option<Book> {
-        let bytes = std::fs::read(self.library.book_path(id)).ok()?;
-        let (book, author) = build_book(Some(&self.library), bytes).ok()?;
+        let file = File::open(self.library.book_path(id)).ok()?;
+        let container = Epub::open(BufReader::new(file)).ok()?;
+        let (book, author) = build_from_epub(Some(&self.library), id.to_owned(), container);
         record_open(&self.library, &book, &author);
         self.book_opened(&book.id);
         Some(book)
@@ -193,21 +195,43 @@ fn build_book(library: Option<&Library>, bytes: Vec<u8>) -> Result<(Book, String
         Some(lib) => lib.add(&bytes).map_err(|_| UNREADABLE.to_owned())?,
         None => sha256_hex(&bytes),
     };
-    let container = Epub::open(Cursor::new(bytes.clone())).map_err(|_| NOT_EPUB.to_owned())?;
-    let loaded = folio_library::load(bytes, Styling::Publisher).map_err(|_| NOT_EPUB.to_owned())?;
-    let images: HashMap<String, (f32, f32)> = loaded
-        .images
-        .into_iter()
-        .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
-        .collect();
-    let author = loaded.authors.join(", ");
-    let mut book = Book::new(id, loaded.title, loaded.chapters, images);
-    let container = RefCell::new(container);
+    let container = Epub::open(Cursor::new(bytes)).map_err(|_| NOT_EPUB.to_owned())?;
+    Ok(build_from_epub(library, id, container))
+}
+
+fn build_from_epub<R: Read + Seek + 'static>(
+    library: Option<&Library>,
+    id: String,
+    mut container: Epub<R>,
+) -> (Book, String) {
+    let pkg = container.package();
+    let title = pkg
+        .metadata
+        .title
+        .clone()
+        .unwrap_or_else(|| "Untitled".to_owned());
+    let author = pkg.metadata.creators.join(", ");
+    let sizes = container.spine_sizes();
+    let count = sizes.len();
+    let container = Rc::new(RefCell::new(container));
+    let css_cache = Rc::new(RefCell::new(HashMap::new()));
+    let ch_container = Rc::clone(&container);
+    let loader = ChapterLoader(Rc::new(move |idx: usize| {
+        let mut epub = ch_container.borrow_mut();
+        let mut css = css_cache.borrow_mut();
+        let (chapter, imgs, _) = load_chapter(&mut epub, idx, Styling::Publisher, &mut css);
+        let mapped = imgs
+            .into_iter()
+            .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
+            .collect();
+        Some((chapter, mapped))
+    }));
+    let mut book = Book::new_lazy(id, title, sizes, loader);
     book.resources = Some(Resources(Rc::new(move |path: &str| {
         container.borrow_mut().resource(path).ok()
     })));
     if let Some(saved) = library.and_then(|l| l.spot(&book.id)) {
-        let last = book.chapters.len().saturating_sub(1);
+        let last = count.saturating_sub(1);
         book.at = Spot {
             chapter: saved.chapter.min(last),
             pos: Position {
@@ -216,7 +240,7 @@ fn build_book(library: Option<&Library>, bytes: Vec<u8>) -> Result<(Book, String
             },
         };
     }
-    Ok((book, author))
+    (book, author)
 }
 
 fn record_open(lib: &Library, book: &Book, author: &str) {
