@@ -1,5 +1,4 @@
 {
-  "name": "Folio Android",
   "user": "ubuntu",
   "baseInstall": "[ ! -d '/agent/repos/epub' ] || cd '/agent/repos/epub' || exit $?; bash scripts/setup-cloud-env.sh",
   "install": "[ ! -d '/agent/repos/epub' ] || cd '/agent/repos/epub' || exit $?; git config core.hooksPath .githooks"
