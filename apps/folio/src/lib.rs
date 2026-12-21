@@ -47,6 +47,10 @@ pub fn spec() -> AppSpec<State> {
                 reading_scene(s, ThemeMode::Light, 0);
                 s.menu = true;
             }),
+            ("reading-menu-night", |s| {
+                reading_scene(s, ThemeMode::Night, 0);
+                s.menu = true;
+            }),
             ("activity", |s| activity_scene(s, ThemeMode::Light)),
             ("activity-dark", |s| activity_scene(s, ThemeMode::Dark)),
             ("activity-night", |s| activity_scene(s, ThemeMode::Night)),

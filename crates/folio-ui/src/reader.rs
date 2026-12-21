@@ -91,6 +91,15 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
         );
 
     if s.menu {
+        // The page behind the menu goes soft, so the menu reads as on top of the book.
+        let page = color(palette.page);
+        root = root.child(
+            el().key("menu-scrim")
+                .absolute(0.0, 0.0)
+                .size(width, height)
+                .backdrop_blur(6.0)
+                .fill(page.alpha(0.3)),
+        );
         root = root.child(menu(
             s,
             book,
