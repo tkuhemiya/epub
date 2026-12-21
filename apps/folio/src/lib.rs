@@ -105,7 +105,7 @@ fn init() -> State {
 
 fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
     s.theme = theme;
-    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0);
+    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0, false);
     let path = std::env::var("FOLIO_BOOK").unwrap_or_else(|_| SCENE_BOOK.to_owned());
     if open_path(s, None, Path::new(&path)).is_ok()
         && let Some(book) = &mut s.book

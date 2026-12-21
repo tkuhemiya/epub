@@ -174,10 +174,16 @@ fn the_day_detail_wraps_and_the_back_button_is_48dp() {
         .unwrap();
     assert!(back.rect[3] >= 48.0, "back is {} dp", back.rect[3]);
     assert_eq!(back.role, "button");
-    assert!(
-        rt.elements().iter().any(|e| e.wrap),
-        "day detail should wrap long book lists"
-    );
+    let books = rt
+        .elements()
+        .into_iter()
+        .find(|e| {
+            e.text
+                .as_deref()
+                .is_some_and(|t| t.contains("Frankenstein") && t.contains("Middlemarch"))
+        })
+        .expect("day-detail book list");
+    assert!(books.wrap, "day-detail book list should wrap long titles");
 }
 
 // DoD R1: every page turned away from is logged with its book, title and words.

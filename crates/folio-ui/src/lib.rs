@@ -90,36 +90,13 @@ impl State {
 
     /// Body font size in points for the x-height target (DoD T1), in the chosen face (T3).
     /// Dark and Night are one step larger (DoD V4).
-    pub fn font_size(&self) -> f32 {
-        self.font_size_for(false)
-    }
-
-    pub fn font_size_for(&self, system_dark: bool) -> f32 {
+    pub fn font_size(&self, system_dark: bool) -> f32 {
         let mm = self.typography.x_height_mm * self.theme.palette(system_dark).size_scale();
         mm / MM_PER_POINT / fonts::x_height(self.typography.face)
     }
 
-    /// Body weight. Dark and Night are slightly heavier so light ink doesn't look thin (DoD V4).
-    pub fn body_weight(&self) -> f32 {
-        self.body_weight_for(false)
-    }
-
-    pub fn body_weight_for(&self, system_dark: bool) -> f32 {
-        f32::from(self.theme.palette(system_dark).body_weight())
-    }
-
     /// The page settings for a window, which pagination depends on.
     pub fn page_settings(
-        &self,
-        width: f32,
-        height: f32,
-        safe_top: f32,
-        safe_bottom: f32,
-    ) -> Settings {
-        self.page_settings_for(width, height, safe_top, safe_bottom, false)
-    }
-
-    pub fn page_settings_for(
         &self,
         width: f32,
         height: f32,
@@ -134,8 +111,11 @@ impl State {
                 inset_top: safe_top + 28.0,
                 inset_bottom: safe_bottom + 36.0,
             },
-            typography: self.typography,
-            font_size: self.font_size_for(system_dark),
+            typography: Typography {
+                body_weight: self.theme.palette(system_dark).body_weight(),
+                ..self.typography
+            },
+            font_size: self.font_size(system_dark),
         }
     }
 

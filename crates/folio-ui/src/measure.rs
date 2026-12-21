@@ -35,21 +35,12 @@ pub fn alignment(a: TextAlign) -> Alignment {
 }
 
 /// The paragraph's font. Book text is set in the reader's face, whatever the publisher asked
-/// for (T14); only code keeps its monospace.
+/// for (T14); only code keeps its monospace. Weight comes from the paragraph (`prepare` already
+/// applied the palette body weight), so measuring and drawing share one conversion.
 pub fn base_style(p: &Paragraph, face: Face) -> TextStyle {
-    reading_style(p, face, f32::from(p.style.weight))
-}
-
-/// Like [`base_style`], with `body_weight` used when the publisher asked for regular (DoD V4).
-pub fn reading_style(p: &Paragraph, face: Face, body_weight: f32) -> TextStyle {
-    let weight = if p.style.weight <= 400 {
-        body_weight
-    } else {
-        f32::from(p.style.weight)
-    };
     let mut style = TextStyle {
         family: Family::Named(face.family()),
-        ..TextStyle::new(p.size, weight).lh(p.line_height)
+        ..TextStyle::new(p.size, f32::from(p.style.weight)).lh(p.line_height)
     };
     if p.style.italic {
         style = style.italic();
@@ -57,20 +48,24 @@ pub fn reading_style(p: &Paragraph, face: Face, body_weight: f32) -> TextStyle {
     if p.style.family == FontFamily::Mono {
         style = style.mono();
     }
+    // Paragraph-level small caps reach the measurer through this style. Rune's
+    // `measure_line_metrics_styled` (rune-text `measure/widths.rs`, `layout_rich_with`) takes
+    // `Span` only — weight, size, italic, mono — not `SpanStyle` features or letter-spacing
+    // (`rune-text-types` `span/mod.rs` `Span`). Span-level `smcp` is drawn via
+    // [`small_cap_styles`]; extra tracking stays off those spans so lines cannot re-wrap.
+    if p.style.small_caps {
+        style = style.features("'smcp' 1").tracking(p.size * 0.04);
+    }
     style
 }
 
-/// OpenType small caps plus a little extra tracking, for chapter openings and Roman numerals.
-pub fn small_cap_styles(p: &Paragraph, spans: &[Span]) -> Vec<SpanStyle> {
-    let tracking = p.size * 0.04;
+/// OpenType small caps on a run. Letter-spacing is omitted: the line measurer does not take
+/// `SpanStyle` (see [`base_style`]).
+pub fn small_cap_styles(spans: &[Span]) -> Vec<SpanStyle> {
     spans
         .iter()
         .filter(|s| s.style.small_caps)
-        .map(|s| {
-            SpanStyle::new(s.range.start, s.range.end)
-                .feature(*b"smcp", 1)
-                .letter_spacing(tracking)
-        })
+        .map(|s| SpanStyle::new(s.range.start, s.range.end).feature(*b"smcp", 1))
         .collect()
 }
 
@@ -128,7 +123,7 @@ pub fn baseline_shifts(p: &Paragraph, spans: &[Span]) -> Vec<(std::ops::Range<us
 
 #[cfg(test)]
 mod tests {
-    use super::{reading_style, small_cap_styles, strike_ranges};
+    use super::{base_style, small_cap_styles, strike_ranges};
     use folio_core::Face;
     use folio_doc::{Decoration, InlineStyle, Span, TextAlign};
     use folio_layout::Paragraph;
@@ -151,24 +146,27 @@ mod tests {
     }
 
     #[test]
-    fn dark_body_weight_is_heavier_than_light() {
-        // DoD V4
-        let p = para(400, 18.0);
-        let light = reading_style(&p, Face::Literata, 400.0);
-        let dark = reading_style(&p, Face::Literata, 440.0);
-        assert!(dark.weight > light.weight);
+    fn base_style_uses_the_paragraph_weight() {
+        // DoD V4: body weight is on the paragraph after prepare(), not overlaid at draw.
+        let regular = base_style(&para(400, 18.0), Face::Literata);
+        let dark = base_style(&para(440, 18.0), Face::Literata);
+        let heading = base_style(&para(700, 18.0), Face::Literata);
+        assert!((regular.weight - 400.0).abs() < f32::EPSILON);
         assert!((dark.weight - 440.0).abs() < f32::EPSILON);
+        assert!((heading.weight - 700.0).abs() < f32::EPSILON);
     }
 
     #[test]
-    fn headings_keep_their_own_weight() {
-        let p = para(700, 18.0);
-        assert!((reading_style(&p, Face::Literata, 440.0).weight - 700.0).abs() < f32::EPSILON);
+    fn paragraph_small_caps_turn_on_smcp_and_tracking() {
+        let mut p = para(400, 20.0);
+        p.style.small_caps = true;
+        let style = base_style(&p, Face::Literata);
+        assert!(style.features.contains("smcp"));
+        assert!((style.tracking - 0.8).abs() < 0.01);
     }
 
     #[test]
-    fn small_caps_turn_on_smcp_with_tracking() {
-        let p = para(400, 20.0);
+    fn span_small_caps_turn_on_smcp_without_tracking() {
         let spans = [Span {
             range: 0..2,
             style: InlineStyle {
@@ -178,10 +176,10 @@ mod tests {
             link: None,
             noteref: false,
         }];
-        let styles = small_cap_styles(&p, &spans);
+        let styles = small_cap_styles(&spans);
         assert_eq!(styles.len(), 1);
         assert_eq!(styles[0].span_features(), &[(*b"smcp", 1)]);
-        assert!((styles[0].span_letter_spacing().unwrap_or(0.0) - 0.8).abs() < 0.01);
+        assert!(styles[0].span_letter_spacing().is_none());
     }
 
     #[test]

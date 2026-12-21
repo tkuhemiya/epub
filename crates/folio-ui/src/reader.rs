@@ -8,7 +8,7 @@ use rune::{Color, Cx, Drag, El, Family, Phase, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
-use crate::measure::{baseline_shifts, reading_style, runs, small_cap_styles, strike_ranges};
+use crate::measure::{base_style, baseline_shifts, runs, small_cap_styles, strike_ranges};
 use crate::style::{CAPTION, TABULAR, color};
 use crate::turn;
 
@@ -18,7 +18,7 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     let oled = palette.oled();
     let (width, height) = cx.window_size();
     let [top, _, bottom, _] = cx.safe_area();
-    let settings = s.page_settings_for(width, height, top, bottom, cx.system_dark());
+    let settings = s.page_settings(width, height, top, bottom, cx.system_dark());
     let left = settings.side_margin();
     let column_top = settings.geometry.inset_top;
 
@@ -61,7 +61,7 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
                 .h_full()
                 .transition(turn::arrive(s.last_move, oled));
             for (i, item) in page.items.iter().enumerate() {
-                if let Some(e) = item_view(s, book, &layout, item, ink, oled) {
+                if let Some(e) = item_view(s, book, &layout, item, ink, palette) {
                     sheet = sheet.child(
                         e.key(format!("item-{i}"))
                             .absolute(left + item.x, column_top + drop + item.y),
@@ -112,7 +112,7 @@ fn item_view(
     layout: &Layout,
     item: &Item,
     ink: Color,
-    oled: bool,
+    palette: Palette,
 ) -> Option<El> {
     match &item.kind {
         ItemKind::Text { .. } => {
@@ -121,14 +121,10 @@ fn item_view(
             let runs = runs(paragraph, &spans, Some(ink));
             // A little slack so device-scale rounding never re-wraps a measured line.
             let mut e = rich(content, runs)
-                .font(reading_style(
-                    paragraph,
-                    s.typography.face,
-                    s.body_weight_for(oled),
-                ))
+                .font(base_style(paragraph, s.typography.face))
                 .color(ink)
                 .w(item.width + 2.0)
-                .span_styles(small_cap_styles(paragraph, &spans))
+                .span_styles(small_cap_styles(&spans))
                 .strikes(
                     strike_ranges(&spans)
                         .into_iter()
@@ -157,7 +153,7 @@ fn item_view(
                     .radius(2.0)
                     .clip_rounded(2.0)
                     .pixels(img.pixels())
-                    .opacity(if oled { 0.8 } else { 1.0 })
+                    .opacity(if palette.oled() { 0.8 } else { 1.0 })
                     .role("image")
                     .label(label),
             )
@@ -181,7 +177,7 @@ fn item_view(
                         alt.clone()
                     })
                     .font(CAPTION)
-                    .color(color(s.theme.palette(oled).muted)),
+                    .color(color(palette.muted)),
                 ),
         ),
         ItemKind::Rule => Some(

@@ -105,6 +105,8 @@ pub struct Typography {
     pub letter_spacing_em: f32,
     pub word_spacing_em: f32,
     pub bionic: bool,
+    /// Optical body weight. Dark and Night use 440 so light ink doesn't look thin (V4).
+    pub body_weight: u16,
 }
 
 impl Typography {
@@ -147,6 +149,7 @@ impl Default for Typography {
             letter_spacing_em: 0.0,
             word_spacing_em: 0.0,
             bionic: false,
+            body_weight: 400,
         }
     }
 }

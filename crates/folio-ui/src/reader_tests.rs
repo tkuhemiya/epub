@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use folio_core::{Face, ThemeMode, Typography};
 use folio_doc::{Styling, parse_chapter};
-use folio_layout::paginate;
+use folio_layout::{ItemKind, paginate};
 use rune::{ElementInfo, Env, Runtime};
 
 use crate::{Book, RuneMeasure, Shelf, Spot, State, view};
@@ -161,8 +161,8 @@ fn rune_pagination_is_stable_across_rotation() {
     // DoD N3, with the real text engine.
     let ch = chapter("One", 60);
     let s = State::default();
-    let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0);
-    let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0);
+    let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0, false);
     let none = |_: &str| None;
     let first = paginate(&ch, &portrait, &mut RuneMeasure(Face::Literata), &none);
     assert!(first.pages.len() > 3);
@@ -184,7 +184,7 @@ fn default_body_text_meets_the_x_height_target() {
     // DoD T1: 1.5 mm x-height on the S24 FE.
     let s = State::default();
     let x_height_mm =
-        s.font_size() * crate::fonts::x_height(s.typography.face) * crate::MM_PER_POINT;
+        s.font_size(false) * crate::fonts::x_height(s.typography.face) * crate::MM_PER_POINT;
     assert!((1.45..1.6).contains(&x_height_mm), "{x_height_mm} mm");
 }
 
@@ -278,8 +278,16 @@ fn dark_body_is_larger_and_heavier_than_light() {
         theme: ThemeMode::Dark,
         ..State::default()
     };
-    assert!(dark.font_size() > light.font_size());
-    assert!(dark.body_weight() > light.body_weight());
+    assert!(dark.font_size(false) > light.font_size(false));
+    assert!(
+        dark.page_settings(412.0, 892.0, 0.0, 0.0, false)
+            .typography
+            .body_weight
+            > light
+                .page_settings(412.0, 892.0, 0.0, 0.0, false)
+                .typography
+                .body_weight
+    );
 }
 
 #[test]
@@ -291,10 +299,9 @@ fn theme_and_face_survive_a_relaunch() {
     tap(&mut rt, 206.0, 446.0);
     assert!(rt.state.menu);
     rt.click("theme-night");
-    if !rt.state.menu {
-        tap(&mut rt, 206.0, 446.0);
-    }
+    assert!(rt.state.menu, "picking a theme keeps the menu open");
     rt.click("face-inter");
+    assert!(rt.state.menu, "picking a face keeps the menu open");
     assert_eq!(rt.state.theme, ThemeMode::Night);
     assert_eq!(rt.state.typography.face, Face::Inter);
     let (theme, typography) = shelf.prefs().unwrap();
@@ -347,4 +354,74 @@ fn a_chapter_without_a_title_falls_back_to_chapter_n_of_m() {
         "{:?}",
         chapter.text
     );
+}
+
+#[test]
+fn dark_small_caps_drawn_height_matches_paginated_height() {
+    // DoD V4: one conversion feeds measuring and drawing, so Dark body weight and
+    // small-caps tracking cannot re-wrap a measured line.
+    let xhtml = concat!(
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Caps</title></head>"#,
+        r#"<body><p style="font-variant: small-caps">"#,
+        "It was a dark and stormy night; the rain fell in torrents, except at occasional ",
+        "intervals, when it was checked by a violent gust of wind which swept up the streets ",
+        "(for it is in London that our scene lies), rattling along the housetops, and fiercely ",
+        "agitating the scanty flame of the lamps that struggled against the darkness. ",
+        "Twelve more words keep this wrapping across several lines of the column.",
+        "</p></body></html>",
+    );
+    let ch = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+    let state = State {
+        theme: ThemeMode::Dark,
+        book: Some(Book::new(
+            "caps".into(),
+            "Caps".into(),
+            vec![ch],
+            HashMap::new(),
+        )),
+        ..State::default()
+    };
+    let mut rt = Runtime::new(
+        state,
+        view,
+        S24_FE,
+        Env {
+            system_dark: false,
+            scale: 2.625,
+        },
+    );
+    rt.frame(0.0);
+    let settings = rt.state.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0, false);
+    let layout = rt
+        .state
+        .book
+        .as_ref()
+        .unwrap()
+        .layout(0, &settings)
+        .unwrap();
+    assert!(
+        layout
+            .paragraphs
+            .iter()
+            .flatten()
+            .any(|p| p.style.weight == 440 && p.style.small_caps),
+        "Dark body with small caps should be prepared at weight 440"
+    );
+    let page = &layout.pages[0];
+    let mut text_items = 0usize;
+    for (i, item) in page.items.iter().enumerate() {
+        if !matches!(item.kind, ItemKind::Text { .. }) {
+            continue;
+        }
+        text_items += 1;
+        let drawn = el(&rt, &format!("item-{i}"));
+        // Sub-pixel rounding is fine; a re-wrap would add a whole line (~line-height).
+        assert!(
+            (drawn.rect[3] - item.height).abs() < 1.0,
+            "item-{i} drawn height {} != paginated {} (re-wrapped?)",
+            drawn.rect[3],
+            item.height
+        );
+    }
+    assert!(text_items > 0, "page should hold the small-caps paragraph");
 }
