@@ -88,12 +88,20 @@ dependencies = [
 name = "folio-cli"
 version = "0.1.0"
 dependencies = [
+ "folio-doc",
  "folio-epub",
 ]
 
 [[package]]
 name = "folio-core"
 version = "0.1.0"
+
+[[package]]
+name = "folio-doc"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+]
 
 [[package]]
 name = "folio-epub"

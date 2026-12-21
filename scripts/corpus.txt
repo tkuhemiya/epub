@@ -1,0 +1,58 @@
+# name url  (Project Gutenberg EPUB3 with images)
+pg-pride-and-prejudice https://www.gutenberg.org/ebooks/1342.epub3.images
+pg-frankenstein https://www.gutenberg.org/ebooks/84.epub3.images
+pg-moby-dick https://www.gutenberg.org/ebooks/2701.epub3.images
+pg-alice https://www.gutenberg.org/ebooks/11.epub3.images
+pg-sherlock-holmes https://www.gutenberg.org/ebooks/1661.epub3.images
+pg-tale-of-two-cities https://www.gutenberg.org/ebooks/98.epub3.images
+pg-war-and-peace https://www.gutenberg.org/ebooks/2600.epub3.images
+pg-dracula https://www.gutenberg.org/ebooks/345.epub3.images
+pg-dorian-gray https://www.gutenberg.org/ebooks/174.epub3.images
+pg-the-prince https://www.gutenberg.org/ebooks/1232.epub3.images
+pg-metamorphosis https://www.gutenberg.org/ebooks/5200.epub3.images
+pg-huckleberry-finn https://www.gutenberg.org/ebooks/76.epub3.images
+pg-crime-and-punishment https://www.gutenberg.org/ebooks/2554.epub3.images
+pg-jane-eyre https://www.gutenberg.org/ebooks/1260.epub3.images
+pg-wuthering-heights https://www.gutenberg.org/ebooks/768.epub3.images
+pg-great-expectations https://www.gutenberg.org/ebooks/1400.epub3.images
+pg-iliad https://www.gutenberg.org/ebooks/6130.epub3.images
+pg-leviathan https://www.gutenberg.org/ebooks/3207.epub3.images
+pg-origin-of-species https://www.gutenberg.org/ebooks/2009.epub3.images
+pg-republic https://www.gutenberg.org/ebooks/1497.epub3.images
+pg-wealth-of-nations https://www.gutenberg.org/ebooks/3300.epub3.images
+pg-democracy-in-america-1 https://www.gutenberg.org/ebooks/815.epub3.images
+pg-problems-of-philosophy https://www.gutenberg.org/ebooks/5827.epub3.images
+pg-beyond-good-and-evil https://www.gutenberg.org/ebooks/4363.epub3.images
+pg-common-sense https://www.gutenberg.org/ebooks/147.epub3.images
+pg-time-machine https://www.gutenberg.org/ebooks/35.epub3.images
+pg-war-of-the-worlds https://www.gutenberg.org/ebooks/36.epub3.images
+pg-treasure-island https://www.gutenberg.org/ebooks/120.epub3.images
+pg-yellow-wallpaper https://www.gutenberg.org/ebooks/1952.epub3.images
+pg-shakespeare-complete https://www.gutenberg.org/ebooks/100.epub3.images
+pg-kjv-bible https://www.gutenberg.org/ebooks/10.epub3.images
+pg-ulysses https://www.gutenberg.org/ebooks/4300.epub3.images
+
+# Standard Ebooks (endnotes, semantic epub:type, careful CSS)
+se-emma https://standardebooks.org/ebooks/jane-austen/emma/downloads/jane-austen_emma.epub?source=download
+se-frankenstein https://standardebooks.org/ebooks/mary-shelley/frankenstein/downloads/mary-shelley_frankenstein.epub?source=download
+se-the-invisible-man https://standardebooks.org/ebooks/h-g-wells/the-invisible-man/downloads/h-g-wells_the-invisible-man.epub?source=download
+se-meditations_george-long https://standardebooks.org/ebooks/marcus-aurelius/meditations/george-long/downloads/marcus-aurelius_meditations_george-long.epub?source=download
+se-a-christmas-carol https://standardebooks.org/ebooks/charles-dickens/a-christmas-carol/downloads/charles-dickens_a-christmas-carol.epub?source=download
+se-the-importance-of-being-earnest https://standardebooks.org/ebooks/oscar-wilde/the-importance-of-being-earnest/downloads/oscar-wilde_the-importance-of-being-earnest.epub?source=download
+se-walden https://standardebooks.org/ebooks/henry-david-thoreau/walden/downloads/henry-david-thoreau_walden.epub?source=download
+se-short-fiction https://standardebooks.org/ebooks/edgar-allan-poe/short-fiction/downloads/edgar-allan-poe_short-fiction.epub?source=download
+se-thus-spake-zarathustra_thomas-common https://standardebooks.org/ebooks/friedrich-nietzsche/thus-spake-zarathustra/thomas-common/downloads/friedrich-nietzsche_thus-spake-zarathustra_thomas-common.epub?source=download
+se-the-wealth-of-nations https://standardebooks.org/ebooks/adam-smith/the-wealth-of-nations/downloads/adam-smith_the-wealth-of-nations.epub?source=download
+se-anna-karenina_constance-garnett https://standardebooks.org/ebooks/leo-tolstoy/anna-karenina/constance-garnett/downloads/leo-tolstoy_anna-karenina_constance-garnett.epub?source=download
+se-on-liberty https://standardebooks.org/ebooks/john-stuart-mill/on-liberty/downloads/john-stuart-mill_on-liberty.epub?source=download
+
+# EPUB 2 variants (L1 covers EPUB 2 and 3)
+pg2-pride-and-prejudice https://www.gutenberg.org/ebooks/1342.epub.images
+pg2-sherlock-holmes https://www.gutenberg.org/ebooks/1661.epub.noimages
+pg2-the-odyssey https://www.gutenberg.org/ebooks/1727.epub.images
+# More variety: poetry, plays, letters, footnote-heavy non-fiction
+pg-leaves-of-grass https://www.gutenberg.org/ebooks/1322.epub3.images
+pg-dubliners https://www.gutenberg.org/ebooks/2814.epub3.images
+pg-hamlet https://www.gutenberg.org/ebooks/1524.epub3.images
+pg-the-federalist https://www.gutenberg.org/ebooks/1404.epub3.images
+pg-divine-comedy https://www.gutenberg.org/ebooks/8800.epub3.images

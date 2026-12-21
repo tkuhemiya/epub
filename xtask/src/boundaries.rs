@@ -13,6 +13,8 @@ const RULES: &[(&str, &[&str])] = &[
     ("folio-core", &[]),
     // Reads EPUB containers. No UI, no Rune.
     ("folio-epub", &["roxmltree", "zip"]),
+    // XHTML + CSS to the document model. No container access, no Rune.
+    ("folio-doc", &["roxmltree"]),
     // Views. No file or platform access, so no epub parsing here either.
     ("folio-ui", &["folio-core", "rune"]),
 ];

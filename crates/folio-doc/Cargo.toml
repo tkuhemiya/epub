@@ -1,0 +1,13 @@
+[package]
+name = "folio-doc"
+description = "Turns EPUB XHTML + CSS into a styled document model: blocks of text runs, images, anchors."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+roxmltree.workspace = true
+
+[lints]
+workspace = true

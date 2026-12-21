@@ -11,6 +11,7 @@ name = "folio-cli"
 path = "src/main.rs"
 
 [dependencies]
+folio-doc.workspace = true
 folio-epub.workspace = true
 
 [lints]
