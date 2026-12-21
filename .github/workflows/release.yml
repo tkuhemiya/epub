@@ -1,0 +1,164 @@
+# Builds, signs, verifies, and publishes the Android release APK for Folio.
+# Triggers only when a version tag (v*) is pushed or manually via workflow_dispatch.
+# Normal PRs and merges to main never cut a release.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Mark GitHub Release as prerelease (no-op unless run on a v* tag)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read manifest version and validate tag
+        id: ver
+        run: |
+          VERSION_NAME=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' apps/folio/AndroidManifest.xml | head -n 1)
+          VERSION_CODE=$(sed -n 's/.*android:versionCode="\([^"]*\)".*/\1/p' apps/folio/AndroidManifest.xml | head -n 1)
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "Could not read versionName/versionCode from apps/folio/AndroidManifest.xml" >&2
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [ "$TAG" != "v$VERSION_NAME" ]; then
+              echo "Tag $TAG does not match AndroidManifest versionName v$VERSION_NAME" >&2
+              exit 1
+            fi
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache Cargo registry, target, and Rune/Android toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/rune
+            target
+            ~/android-sdk
+            /opt/kotlinc
+          key: release-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'scripts/setup-cloud-env.sh') }}
+          restore-keys: |
+            release-${{ runner.os }}-
+            cargo-${{ runner.os }}-
+
+      - name: Setup Android SDK, NDK, Kotlin, and Rune CLI
+        run: |
+          bash scripts/setup-cloud-env.sh
+          {
+            echo "ANDROID_HOME=$HOME/android-sdk"
+            echo "ANDROID_SDK_ROOT=$HOME/android-sdk"
+            echo "ANDROID_NDK_HOME=$HOME/android-sdk/ndk/29.0.14206865"
+            echo "ANDROID_NDK_LATEST_HOME=$HOME/android-sdk/ndk/29.0.14206865"
+          } >> "$GITHUB_ENV"
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$HOME/android-sdk/platform-tools" >> "$GITHUB_PATH"
+          echo "$HOME/android-sdk/build-tools/35.0.0" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Verify CI fence, lints, and tests
+        run: cargo xtask ci
+
+      - name: Decode release signing keystore (if configured)
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            KS="$RUNNER_TEMP/folio-release.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KS"
+            echo "keystore=$KS" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "Release tags require ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASS, and ANDROID_KEY_ALIAS secrets." >&2
+              exit 1
+            fi
+            echo "No signing secrets found; building debug-signed dry-run APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build compact release APK (arm64-v8a)
+        env:
+          RUNE_ANDROID_KEYSTORE: ${{ steps.sign.outputs.keystore }}
+          RUNE_ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          RUNE_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RUNE_ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          mkdir -p dist
+          rune android build -p folio --release --compact --strip symbols --abi arm64-v8a --out-dir dist
+          BUILT=$(ls -1 dist/*.apk | head -n 1)
+          OUT="dist/folio-v${{ steps.ver.outputs.name }}-arm64-v8a.apk"
+          if [ "$BUILT" != "$OUT" ]; then
+            mv "$BUILT" "$OUT"
+          fi
+          (cd dist && sha256sum "$(basename "$OUT")" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Copy unstripped native library for crash symbolication
+        run: |
+          mkdir -p symbols
+          cp target/aarch64-linux-android/release/libfolio.so symbols/libfolio-v${{ steps.ver.outputs.name }}-arm64-v8a.so
+          ls -lh symbols/
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/folio-release.keystore"
+
+      - name: Upload APK and checksums artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: folio-apk-v${{ steps.ver.outputs.name }}
+          retention-days: 90
+          path: dist/*
+
+      - name: Upload unstripped native symbols artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: folio-symbols-v${{ steps.ver.outputs.name }}
+          retention-days: 90
+          path: symbols/*
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          EXTRA=""
+          if [ "$PRERELEASE" = "true" ]; then
+            EXTRA="--prerelease"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Folio $TAG" \
+              --generate-notes \
+              $EXTRA
+          fi
