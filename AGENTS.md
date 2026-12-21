@@ -19,8 +19,7 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `cargo run --release -p folio-cli -- paginate corpus` | Paginates the corpus with Rune's text engine and checks the page invariants (N1, N3). |
 | `cargo run -p folio -- book.epub` | Desktop window reading a book (added to the library). Scenes `reading-light`, `reading-dark`, `reading-sepia`, `reading-oled`, `reading-page2`, `reading-menu`, `reading-images`, `reading-cover` need the corpus. |
 | `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
-| `rune android build -p folio --abi x86_64,arm64-v8a` | Debug APK with Folio Kotlin (`apps/folio/android/kotlin`). |
-| `rune android build -p folio --abi arm64-v8a` | Signed debug APK (use `--abi x86_64` for emulator). |
+| `rune android build -p folio --abi x86_64,arm64-v8a` | Signed debug universal APK (Folio Kotlin in `apps/folio/android/kotlin`). |
 | `bash scripts/setup-cloud-env.sh` | One-shot Android/toolchain setup (Ubuntu; idempotent). Cloud agents run this via `baseInstall`. |
 
 First clone: `git config core.hooksPath .githooks`.

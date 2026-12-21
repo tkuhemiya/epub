@@ -12,7 +12,7 @@ use folio_doc::Position;
 use folio_ui::{Spot, State};
 use rune::{App, AppSpec};
 
-pub use open::{library, local_path, open_bytes, open_error, open_path};
+pub use open::{library, local_path, open_bytes, open_error_message, open_path};
 
 /// Logical size of a Galaxy S24 FE screen in dp, used for the desktop window and snapshots.
 pub const S24_FE: (f32, f32) = (412.0, 892.0);
@@ -110,14 +110,11 @@ fn book_scene(s: &mut State, path: &str, chapter: usize) {
     }
 }
 
-/// Opens a local book, or surfaces a readable error on the home screen.
+/// Opens a local book, or surfaces a readable error without dropping the current book.
 fn open_or_note(s: &mut State, url: &str) -> bool {
     s.open_error = None;
-    if let Some(msg) = open_error(url) {
-        s.opened = None;
-        s.open_error = Some(msg);
-        s.book = None;
-        chrome::on_home();
+    if let Some(msg) = open_error_message(url) {
+        apply_open_error(s, msg);
         return false;
     }
     if let Some(path) = local_path(url) {
@@ -129,19 +126,29 @@ fn open_or_note(s: &mut State, url: &str) -> bool {
                 true
             }
             Err(msg) => {
-                s.book = None;
-                s.opened = None;
-                s.open_error = Some(msg);
-                chrome::on_home();
+                let friendly =
+                    if msg.contains(": No such file") || msg.contains(": Permission denied") {
+                        open::MSG_UNREADABLE
+                    } else {
+                        open::MSG_NOT_EPUB
+                    };
+                apply_open_error(s, friendly);
                 false
             }
         }
-    } else {
-        // Still waiting on Kotlin to copy `content://` into cache (DoD L7).
+    } else if url.starts_with("content://") {
         s.open_url(url);
-        s.book = None;
-        chrome::on_home();
         false
+    } else {
+        false
+    }
+}
+
+fn apply_open_error(s: &mut State, msg: &'static str) {
+    s.opened = None;
+    s.open_error = Some(msg.to_owned());
+    if s.book.is_none() {
+        chrome::on_home();
     }
 }
 
@@ -160,3 +167,54 @@ rune::android_main!(start);
 
 #[cfg(test)]
 mod manifest_tests;
+
+#[cfg(test)]
+mod open_or_note_tests {
+    use folio_ui::State;
+
+    use crate::chrome;
+    use crate::open::{MSG_NOT_EPUB, MSG_UNREADABLE};
+    use crate::open_or_note;
+
+    // DoD L7
+    #[test]
+    fn failed_open_keeps_the_book_already_on_screen() {
+        let mut s = State {
+            book: Some(sample_book()),
+            ..State::default()
+        };
+        chrome::on_book_opened();
+        open_or_note(&mut s, "folio-error:unreadable");
+        assert!(s.book.is_some(), "must keep reading the current book");
+        assert_eq!(s.open_error.as_deref(), Some(MSG_UNREADABLE));
+    }
+
+    // DoD L7
+    #[test]
+    fn corrupt_file_does_not_clear_an_open_book() {
+        let mut s = State {
+            book: Some(sample_book()),
+            ..State::default()
+        };
+        let bad = std::env::temp_dir().join("folio-not-epub.epub");
+        std::fs::write(&bad, b"not a zip").expect("write temp");
+        let _failed = open_or_note(&mut s, &format!("file://{}", bad.display()));
+        assert!(s.book.is_some());
+        assert_eq!(s.open_error.as_deref(), Some(MSG_NOT_EPUB));
+        let _removed = std::fs::remove_file(bad);
+    }
+
+    fn sample_book() -> folio_ui::Book {
+        use std::collections::HashMap;
+
+        use folio_doc::{Styling, parse_chapter};
+        let xhtml = r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#;
+        let chapter = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+        folio_ui::Book::new(
+            "sample".into(),
+            "Sample".into(),
+            vec![chapter],
+            HashMap::new(),
+        )
+    }
+}

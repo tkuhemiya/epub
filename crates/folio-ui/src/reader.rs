@@ -31,6 +31,10 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             }
         });
 
+    if let Some(err) = &s.open_error {
+        root = root.child(text(err.clone()).key("open-error").font(CAPTION).color(ink));
+    }
+
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
         let page = layout.page_of(book.at.pos);
         if let Some(page) = layout.pages.get(page) {

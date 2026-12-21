@@ -11,8 +11,15 @@ use folio_epub::Epub;
 use folio_library::{Library, SavedSpot, sha256_hex};
 use folio_ui::{Book, Resources, Shelf, Spot, State};
 
+/// Android `FolioActivity` copies a picked EPUB here before `open_path` runs (DoD L7).
+pub const INCOMING_EPUB_NAME: &str = "incoming.epub";
+
 /// Android-style application id, which names the data directory on desktop.
 const APP_ID: &str = "dev.folio.reader";
+
+/// User-visible copy for Kotlin error codes (DoD L7).
+pub const MSG_UNREADABLE: &str = "That file could not be read. Try another copy of the book.";
+pub const MSG_NOT_EPUB: &str = "That file is not a readable EPUB.";
 
 /// The library in the app's data directory.
 pub fn library() -> Option<Library> {
@@ -32,7 +39,6 @@ impl Shelf for LibraryShelf {
         };
         // A failed save keeps the previous position; nothing useful to show mid-page.
         let _kept_previous = self.0.save_spot(book, saved);
-        crate::chrome::touch_turn();
     }
 }
 
@@ -43,7 +49,11 @@ impl Shelf for LibraryShelf {
 /// When the file can't be read or isn't an EPUB.
 pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    open_bytes(s, library, bytes)
+    let result = open_bytes(s, library, bytes);
+    if result.is_ok() && is_incoming_staging(path) {
+        let _removed = std::fs::remove_file(path);
+    }
+    result
 }
 
 /// Opens a book from its bytes: adds it to the library (deduplicated by content hash), parses
@@ -86,35 +96,24 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
 /// A URL Android or the desktop handed us, as a local path when it is one.
 pub fn local_path(url: &str) -> Option<PathBuf> {
     if let Some(rest) = url.strip_prefix("file://") {
-        let path = PathBuf::from(rest);
-        return path.exists().then_some(path);
+        return Some(PathBuf::from(rest));
     }
-    let path = PathBuf::from(url);
-    (!url.contains("://") && path.exists()).then_some(path)
+    (!url.contains("://")).then(|| PathBuf::from(url))
 }
 
-/// Error URIs forwarded from Kotlin when `content://` open fails (DoD L7).
-pub fn open_error(url: &str) -> Option<String> {
-    url.strip_prefix("folio-error:").map(decode_error_message)
+/// Fixed error codes from Kotlin (`folio-error:<code>`), not raw exception text (DoD L7).
+#[must_use]
+pub fn open_error_message(url: &str) -> Option<&'static str> {
+    let code = url.strip_prefix("folio-error:")?;
+    if code == "not-epub" {
+        Some(MSG_NOT_EPUB)
+    } else {
+        Some(MSG_UNREADABLE)
+    }
 }
 
-fn decode_error_message(encoded: &str) -> String {
-    let mut out = String::with_capacity(encoded.len());
-    let bytes = encoded.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = &encoded[i + 1..i + 3];
-            if let Ok(byte) = u8::from_str_radix(hex, 16) {
-                out.push(char::from(byte));
-                i += 3;
-                continue;
-            }
-        }
-        out.push(char::from(bytes[i]));
-        i += 1;
-    }
-    out
+fn is_incoming_staging(path: &Path) -> bool {
+    path.file_name().is_some_and(|n| n == INCOMING_EPUB_NAME)
 }
 
 fn pixels(n: u32) -> f32 {
@@ -123,28 +122,46 @@ fn pixels(n: u32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_error_message, local_path, open_error};
+    use super::{INCOMING_EPUB_NAME, local_path, open_error_message, open_path};
+    use folio_ui::State;
     use std::path::Path;
 
     // DoD L7
     #[test]
-    fn open_error_decodes_folio_error_scheme() {
-        let msg = open_error("folio-error:Could%20not%20read").expect("error uri");
-        assert_eq!(msg, "Could not read");
-        assert!(open_error("content://x").is_none());
+    fn open_error_maps_fixed_codes() {
+        assert_eq!(
+            open_error_message("folio-error:unreadable"),
+            Some(super::MSG_UNREADABLE)
+        );
+        assert_eq!(
+            open_error_message("folio-error:not-epub"),
+            Some(super::MSG_NOT_EPUB)
+        );
+        assert!(open_error_message("content://x").is_none());
     }
 
     // DoD L7
     #[test]
-    fn local_path_accepts_existing_file_urls() {
-        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("AndroidManifest.xml");
-        let url = format!("file://{}", here.display());
-        assert_eq!(local_path(&url).as_deref(), Some(here.as_path()));
-        assert!(local_path("content://media/external/file/1").is_none());
+    fn local_path_parses_without_existence_check() {
+        assert_eq!(
+            local_path("file:///data/incoming.epub").as_deref(),
+            Some(Path::new("/data/incoming.epub"))
+        );
+        assert!(local_path("content://media/1").is_none());
     }
 
+    // DoD L7
     #[test]
-    fn decode_error_message_handles_plain_text() {
-        assert_eq!(decode_error_message("bad-epub"), "bad-epub");
+    fn missing_file_surfaces_open_error_not_hang() {
+        let mut s = State::default();
+        let missing = Path::new("/nonexistent/folio-test-missing.epub");
+        let err = open_path(&mut s, None, missing).expect_err("missing file");
+        assert!(err.contains("nonexistent"), "{err}");
+    }
+
+    // DoD L7
+    #[test]
+    fn incoming_staging_matches_activity_constant() {
+        assert_eq!(INCOMING_EPUB_NAME, "incoming.epub");
     }
 }
