@@ -73,6 +73,8 @@ struct Filler {
     height: f32,
     pages: Vec<Page>,
     current: Page,
+    /// Where each item on the current page starts, so a carried heading can start its page.
+    starts: Vec<Position>,
     y: f32,
     gap: f32,
 }
@@ -96,18 +98,23 @@ impl Filler {
                 .last()
                 .is_some_and(|i| matches!(blocks_role(i.block), BlockRole::Heading(_)))
         {
-            carried.extend(self.current.items.pop());
+            carried.extend(self.current.items.pop().zip(self.starts.pop()));
         }
+        self.starts.clear();
         let done = std::mem::take(&mut self.current);
         if !done.items.is_empty() {
             self.pages.push(done);
         }
         self.y = 0.0;
         self.gap = 0.0;
-        for mut item in carried.into_iter().rev() {
+        for (mut item, start) in carried.into_iter().rev() {
+            if self.current.items.is_empty() {
+                self.current.start = start;
+            }
             item.y = self.y;
             self.y += item.height;
             self.current.items.push(item);
+            self.starts.push(start);
         }
     }
 
@@ -120,6 +127,7 @@ impl Filler {
         item.y = self.y;
         self.y += item.height;
         self.current.items.push(item);
+        self.starts.push(start);
     }
 }
 
@@ -135,6 +143,7 @@ pub fn paginate(
         height: settings.column_height(),
         pages: Vec::new(),
         current: Page::default(),
+        starts: Vec::new(),
         y: 0.0,
         gap: 0.0,
     };
