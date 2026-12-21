@@ -1,0 +1,13 @@
+//! Converting folio-core's palette and type settings into Rune values.
+
+use folio_core::Rgb;
+use rune::Color;
+use rune::tok::TextStyle;
+
+pub const HEADLINE: TextStyle = TextStyle::new(30.0, 600.0);
+pub const BODY: TextStyle = TextStyle::new(18.0, 400.0).lh(1.45);
+pub const CAPTION: TextStyle = TextStyle::new(13.0, 400.0);
+
+pub fn color(c: Rgb) -> Color {
+    Color::srgb_u8(c.0, c.1, c.2)
+}

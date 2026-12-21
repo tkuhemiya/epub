@@ -1,0 +1,57 @@
+# Agent rules
+
+The law for anyone changing this repo, human or agent. `VISION.md` says why; this file says what. If a check and a paragraph disagree, the check wins: fix the paragraph.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `cargo xtask ci` | fmt check, clippy with warnings as errors, all tests, then the fence. **Must pass before every commit** (the pre-commit hook runs it). |
+| `cargo xtask fence` | Crate boundaries, 600-line file limit, debt ledger, agent hook policy, lint canary. |
+| `cargo xtask debt` | Regenerates `debt.md` after adding or removing an `#[expect]`. |
+| `cargo run -p folio` | Desktop dev window at S24 FE size. |
+| `cargo run -p folio -- --snap out.png --scene dark` | Headless render to PNG. Scenes: `light`, `dark`, `sepia`, `oled`, `opened` (with no scene, the theme follows the system). |
+| `rune dev` | Hot-patching dev loop (edits in `crates/folio-ui` patch live). |
+| `cargo run -p folio-cli -- inspect book.epub` | What the EPUB reader sees in a book. |
+| `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
+
+First clone: `git config core.hooksPath .githooks`.
+
+## Crates
+
+| Crate | Path | Job | May depend on |
+|---|---|---|---|
+| `folio-core` | `crates/folio-core` | Domain: typography defaults, palettes and contrast, locators, reading-log maths. Pure, std only. | nothing |
+| `folio-epub` | `crates/folio-epub` | Reads EPUB containers: OPF metadata, manifest, spine, resource bytes. | `roxmltree`, `zip` |
+| `folio-ui` | `crates/folio-ui` | Rune views. Draws state; never reads files or calls the platform. | `folio-core`, `rune` |
+| `folio` | `apps/folio` | The app: Android `cdylib` + desktop dev binary. Thin wiring. `AndroidManifest.xml` lives here. | anything |
+| `folio-cli` | `apps/folio-cli` | CLI over the same crates, for agents and debugging. | anything |
+| `xtask` | `xtask` | The fence. | anything |
+
+`xtask/src/boundaries.rs` enforces the "may depend on" column. A new crate fails the fence until it has a rule there.
+
+## Rules
+
+- **Lints.** `[workspace.lints]` in `Cargo.toml` is the fence's first layer. No `unwrap`, `expect`, `panic!`, `todo!`, `dbg!` or `println!` outside tests; no `unsafe`. Clippy pedantic is on and warnings fail.
+- **Exceptions.** Use `#[expect(lint, reason = "...")]`, never `#[allow]` (clippy refuses it). Then run `cargo xtask debt` so the exception shows in `debt.md`. Prefer fixing the code.
+- **Never weaken the fence to get green.** Don't loosen a lint, delete a check, skip the hook (`--no-verify`, `-n`, `core.hooksPath`), or mark a failing test ignored. A Claude Code hook (`scripts/vcs-command-policy.sh`) blocks the bypasses; `cargo xtask fence` tests that hook. Loosening a rule needs the owner's sign-off.
+- **Files** stay under 600 lines. Split by job.
+- **Tests earn their place.** Test behaviour the DoD names (cite the ID, e.g. `// DoD L9`), not implementation details. UI tests use Rune's headless `Runtime`.
+- **DoD first.** A feature is done when its `docs/DOD.md` check passes. Reference the requirement ID in the commit message.
+- **Local only.** Never add the INTERNET permission or a network crate. `apps/folio/src/manifest_tests.rs` enforces the permission.
+- **Pins.** Dependencies are exact (`=x.y.z`). Rune moves only with `rune pins sync`, followed by `cargo xtask ci`. The toolchain in `rust-toolchain.toml` matches Rune's.
+
+## Reference code
+
+Read the source before guessing an API. In `~/code/OSS/`:
+
+- `rune`: the framework. `ANDROID.md`, `crates/rune/README.md`, `examples/`. Rune's headless tooling (`--snap`, `--list-scenes`, element-tree dumps) is how you check UI work.
+- `anomaly-rune-ui`: component patterns on Rune (desktop-oriented).
+- `readium-css`, `readium-kotlin-toolkit`: the EPUB settings model, user-over-publisher cascade, locators, parsing.
+- `crengine`: KOReader's own EPUB/CSS renderer, the closest precedent for ours (hyphenation, CSS subset).
+
+## Stop and ask
+
+- Changing a DoD requirement, or anything in "Decided" in `docs/DOD.md`.
+- Adding a dependency to a library crate.
+- Anything that would need network access.

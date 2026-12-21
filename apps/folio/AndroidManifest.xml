@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No INTERNET permission: Folio is local-only (DoD L9). manifest_tests.rs enforces this. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.folio"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="35" />
+
+    <application
+        android:label="Folio"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:hasCode="true">
+        <uses-library
+            android:name="androidx.window.extensions"
+            android:required="false" />
+        <activity
+            android:name="dev.rune.RuneActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density|fontScale|locale|layoutDirection">
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="folio" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- DoD L7: tap an .epub in My Files and it opens here. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/epub+zip" />
+            </intent-filter>
+            <!-- Some file managers send .epub files as a generic binary type. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\\.epub" />
+                <data android:pathPattern=".*\\..*\\.epub" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name="dev.rune.RuneClipboardProvider"
+            android:authorities="app.folio.rune.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <provider
+            android:name="dev.rune.RuneShareProvider"
+            android:authorities="app.folio.rune.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

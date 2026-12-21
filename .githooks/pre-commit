@@ -1,0 +1,4 @@
+#!/bin/sh
+# The fence runs before every commit. Don't bypass it: fix what it reports.
+set -e
+exec cargo xtask ci

@@ -1,0 +1,57 @@
+[workspace]
+resolver = "3"
+members = ["apps/*", "crates/*", "xtask"]
+default-members = ["apps/*", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+# Exact pins. Rune is pre-release: move its rev only with `rune pins sync`, then `cargo xtask ci`.
+[workspace.dependencies]
+folio-core = { path = "crates/folio-core" }
+folio-epub = { path = "crates/folio-epub" }
+folio-ui = { path = "crates/folio-ui" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "53027b66d2b168f86a5920c42edc1fa17fbe0cc4" }
+roxmltree = "=0.21.3"
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
+serde_json = "=1.0.157"
+
+# The fence, part 1. `cargo xtask ci` runs clippy with -D warnings, so every warn here fails the build.
+# Exceptions use #[expect(lint, reason = "...")] and land in debt.md. #[allow] is refused.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unused_results = "allow" # builder-heavy Rune views return values that are fine to drop
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+expect_used = "deny"
+let_underscore_must_use = "deny"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+# Pedantic lints that fight Rune's builder style
+must_use_candidate = "allow" # every view helper returns an El; marking them all adds noise
+module_name_repetitions = "allow" # crate-prefixed names (EpubError in folio-epub) read better at call sites
+cast_precision_loss = "allow" # layout maths moves between u32 counts and f32 points constantly
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.rune-hot]
+inherits = "dev"
+debug = 0
+incremental = true

@@ -1,0 +1,6 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+# "DoD" is how code cites docs/DOD.md requirement IDs.
+doc-valid-idents = ["DoD", "GitHub", ".."]

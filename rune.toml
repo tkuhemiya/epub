@@ -1,0 +1,7 @@
+[dev]
+patch = ["crates/folio-ui/src/**/*.rs"]
+features = []
+bin = "folio"
+
+[android]
+package = "folio"

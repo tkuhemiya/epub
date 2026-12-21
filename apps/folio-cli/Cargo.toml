@@ -1,0 +1,17 @@
+[package]
+name = "folio-cli"
+description = "Command-line surface over the same crates the app uses, for agents and debugging."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "folio-cli"
+path = "src/main.rs"
+
+[dependencies]
+folio-epub.workspace = true
+
+[lints]
+workspace = true
