@@ -81,6 +81,13 @@ fn init() -> State {
         .cloned();
     if let Some(path) = arg.or_else(|| std::env::var("FOLIO_OPEN").ok()) {
         let _shown_on_home = open_or_note(&mut s, &path);
+    } else if !rune::is_headless()
+        && let Some(lib) = &library
+        && let Some(id) = lib.last()
+    {
+        // Opening the app goes straight back into the last book, at its saved page. Snapshots
+        // and scripted runs skip this so they never show the user's own library.
+        let _home_instead = open_path(&mut s, Some(lib), &lib.book_path(&id));
     }
     s
 }

@@ -147,6 +147,10 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
     if let Some(shelf) = &s.shelf {
         shelf.book_opened(&book.id);
     }
+    if let Some(lib) = library {
+        // Not reopening it next time is the only cost of a failed write.
+        let _remembered = lib.set_last(&book.id);
+    }
     s.book = Some(book);
     s.menu = false;
     Ok(())

@@ -1,6 +1,6 @@
 //! The screen you see when the app opens with no book.
 
-use rune::{Cx, El, col, row, text};
+use rune::{Align, Cx, El, col, row, text};
 
 use crate::State;
 use crate::style::{BODY, CAPTION, HEADLINE, color};
@@ -25,10 +25,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .pb(24.0 + bottom)
         .pl(24.0 + left)
         .center()
-        .gap(12.0)
+        .gap(14.0)
         .fill(color(palette.page))
         .child(text("Folio").key("title").font(HEADLINE).color(ink))
-        .child(text(hint).key("hint").font(BODY).color(muted));
+        .child(
+            text(hint)
+                .key("hint")
+                .font(BODY)
+                .color(muted)
+                .wrap()
+                .align(Align::Center)
+                .w_full(),
+        );
     if let Some(url) = &s.opened {
         page = page.child(text(url.clone()).key("opened").font(CAPTION).color(muted));
     }
@@ -36,7 +44,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         page = page.child(
             row()
                 .key("home-activity")
-                .mt(12.0)
+                .mt(18.0)
                 .h(38.0)
                 .px(16.0)
                 .center()
