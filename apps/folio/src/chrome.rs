@@ -7,9 +7,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Ten minutes without a page turn, matching `FolioActivity` (DoD A5).
 pub const IDLE_MS: u64 = 10 * 60 * 1000;
 
-/// Written to the Android cache dir while a book is on screen. Kotlin reads this on resume,
-/// focus, first frame, and after a touch or open — not on a timer.
+/// Written while a book is on screen. Kotlin reads this on resume, focus, first frame,
+/// and after a touch or open — not on a timer.
 const MARKER: &str = "folio_reading";
+/// Kotlin writes its `cacheDir` here (under `filesDir`) before `nativeInit`, so a launcher
+/// start still finds a path if `rune::android::cache_dir` is unset.
+#[cfg(any(test, target_os = "android"))]
+const CACHE_HINT: &str = "folio_cache_dir";
 
 thread_local! {
     static IDLE: Cell<Idle> = const { Cell::new(Idle::new()) };
@@ -94,8 +98,9 @@ impl Idle {
         let Some(cache) = cache else {
             return;
         };
-        write_marker(cache, want);
-        self.written = Some(want);
+        if write_marker(cache, want) {
+            self.written = Some(want);
+        }
     }
 }
 
@@ -148,7 +153,12 @@ fn with_idle(f: impl FnOnce(&mut Idle)) {
 fn cache_dir() -> Option<PathBuf> {
     #[cfg(target_os = "android")]
     {
-        rune::android::cache_dir()
+        let files = rune::android::files_dir();
+        files
+            .as_deref()
+            .and_then(read_cache_hint)
+            .or_else(|| rune::android::cache_dir())
+            .or(files)
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -156,24 +166,30 @@ fn cache_dir() -> Option<PathBuf> {
     }
 }
 
-fn write_marker(cache: &Path, want: OnDisk) {
+#[cfg(any(test, target_os = "android"))]
+fn read_cache_hint(files: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(files.join(CACHE_HINT)).ok()?;
+    let path = PathBuf::from(text.trim());
+    path.is_absolute().then_some(path)
+}
+
+fn write_marker(cache: &Path, want: OnDisk) -> bool {
+    let _created = std::fs::create_dir_all(cache);
     let marker = cache.join(MARKER);
     match want {
-        OnDisk::Absent => {
-            let _removed = std::fs::remove_file(&marker);
-        }
-        OnDisk::Awake => {
-            let _written = std::fs::write(&marker, b"1");
-        }
-        OnDisk::Sleep => {
-            let _written = std::fs::write(&marker, b"0");
-        }
+        OnDisk::Absent => match std::fs::remove_file(&marker) {
+            Ok(()) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+            Err(_) => false,
+        },
+        OnDisk::Awake => std::fs::write(&marker, b"1").is_ok(),
+        OnDisk::Sleep => std::fs::write(&marker, b"0").is_ok(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on};
+    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on, read_cache_hint};
 
     fn tmp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("folio-chrome-{name}-{}", std::process::id()));
@@ -264,5 +280,27 @@ mod tests {
         idle.sync(Some(dir.as_path()), IDLE_MS, false);
         assert!(!marker.exists());
         let _cleared = std::fs::remove_dir_all(dir);
+    }
+
+    // DoD A1, A5: Kotlin writes cacheDir under filesDir before nativeInit.
+    #[test]
+    fn cache_hint_reads_the_kotlin_path() {
+        let files = tmp("hint-files");
+        let cache = tmp("hint-cache");
+        std::fs::write(files.join("folio_cache_dir"), cache.to_str().unwrap()).unwrap();
+        assert_eq!(read_cache_hint(&files).as_deref(), Some(cache.as_path()));
+        let _cleared_files = std::fs::remove_dir_all(files);
+        let _cleared_cache = std::fs::remove_dir_all(cache);
+    }
+
+    // DoD A1, A5
+    #[test]
+    fn sync_creates_a_missing_marker_directory() {
+        let dir = tmp("parent").join("not-yet");
+        let mut idle = Idle::new();
+        idle.set_reading(true, 0);
+        idle.sync(Some(dir.as_path()), 0, false);
+        assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
+        let _cleared = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 }

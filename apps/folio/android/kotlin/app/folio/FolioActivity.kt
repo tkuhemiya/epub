@@ -45,6 +45,12 @@ class FolioActivity : RuneActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before nativeInit: last-book-on-launch runs in init(), which needs a path even
+        // when rune::android::cache_dir is still unset.
+        runCatching {
+            filesDir.mkdirs()
+            File(filesDir, CACHE_HINT).writeText(cacheDir.absolutePath)
+        }
         super.onCreate(savedInstanceState)
         // Assign before applyChrome: if the first frame already ran in super.onCreate,
         // Rune invokes this immediately so last-book-on-launch is not missed.
@@ -124,8 +130,16 @@ class FolioActivity : RuneActivity() {
         main.postDelayed(chromeSoon, AFTER_EVENT_MS)
     }
 
+    private fun markerFile(): File {
+        val cached = File(cacheDir, MARKER)
+        if (cached.isFile) {
+            return cached
+        }
+        return File(filesDir, MARKER)
+    }
+
     private fun applyChrome() {
-        val marker = File(cacheDir, MARKER)
+        val marker = markerFile()
         val readingNow = marker.isFile
         val body = runCatching { marker.readText() }.getOrDefault("")
         val awake = readingNow && body.trim() == "1"
@@ -217,6 +231,7 @@ class FolioActivity : RuneActivity() {
     companion object {
         private const val INCOMING = "incoming.epub"
         private const val MARKER = "folio_reading"
+        private const val CACHE_HINT = "folio_cache_dir"
         private const val ERROR_UNREADABLE = "folio-error:unreadable"
         private const val IDLE_MS = 10L * 60L * 1000L
         private const val AFTER_EVENT_MS = 100L
