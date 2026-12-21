@@ -1,5 +1,6 @@
 //! Wires folio-ui into a Rune app. Android loads this as `libfolio.so`; `main.rs` runs it on desktop.
 
+mod chrome;
 mod open;
 
 use std::path::Path;
@@ -11,7 +12,7 @@ use folio_doc::Position;
 use folio_ui::{Spot, State};
 use rune::{App, AppSpec};
 
-pub use open::{library, local_path, open_bytes, open_path};
+pub use open::{library, local_path, open_bytes, open_error, open_path};
 
 /// Logical size of a Galaxy S24 FE screen in dp, used for the desktop window and snapshots.
 pub const S24_FE: (f32, f32) = (412.0, 892.0);
@@ -109,14 +110,37 @@ fn book_scene(s: &mut State, path: &str, chapter: usize) {
     }
 }
 
-/// Opens a local book, or remembers the URL so the home screen can say what was asked for.
+/// Opens a local book, or surfaces a readable error on the home screen.
 fn open_or_note(s: &mut State, url: &str) -> bool {
+    s.open_error = None;
+    if let Some(msg) = open_error(url) {
+        s.opened = None;
+        s.open_error = Some(msg);
+        s.book = None;
+        chrome::on_home();
+        return false;
+    }
     if let Some(path) = local_path(url) {
         let library = library();
-        open_path(s, library.as_ref(), &path).is_ok()
+        match open_path(s, library.as_ref(), &path) {
+            Ok(()) => {
+                s.opened = None;
+                chrome::on_book_opened();
+                true
+            }
+            Err(msg) => {
+                s.book = None;
+                s.opened = None;
+                s.open_error = Some(msg);
+                chrome::on_home();
+                false
+            }
+        }
     } else {
-        // content:// needs the Android document bridge (with the environment setup).
+        // Still waiting on Kotlin to copy `content://` into cache (DoD L7).
         s.open_url(url);
+        s.book = None;
+        chrome::on_home();
         false
     }
 }

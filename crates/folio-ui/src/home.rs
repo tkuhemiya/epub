@@ -11,7 +11,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let muted = ink.alpha(0.62);
     let [top, right, bottom, left] = cx.safe_area();
 
-    let hint = if s.opened.is_some() {
+    let hint = if let Some(err) = &s.open_error {
+        err.as_str()
+    } else if s.opened.is_some() {
         "Opening your book…"
     } else {
         "Tap an EPUB in My Files to start reading."

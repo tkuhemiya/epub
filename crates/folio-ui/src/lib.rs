@@ -33,6 +33,8 @@ pub struct State {
     pub theme: ThemeMode,
     /// The last book Android asked us to open (a `content://` or `file://` URI).
     pub opened: Option<String>,
+    /// User-visible message when an incoming EPUB could not be opened (DoD L7).
+    pub open_error: Option<String>,
     pub book: Option<Book>,
     pub typography: Typography,
     /// The reading menu, opened by a centre tap.
