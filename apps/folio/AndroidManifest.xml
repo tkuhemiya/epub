@@ -17,7 +17,7 @@
             android:name="androidx.window.extensions"
             android:required="false" />
         <activity
-            android:name="dev.rune.RuneActivity"
+            android:name="app.folio.FolioActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustNothing"

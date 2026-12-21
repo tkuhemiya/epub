@@ -5,3 +5,4 @@ bin = "folio"
 
 [android]
 package = "folio"
+sources = ["apps/folio/android/kotlin"]

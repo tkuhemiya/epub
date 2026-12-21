@@ -23,3 +23,9 @@ fn a_second_book_reuses_the_running_app() {
     // Without singleTask, each tapped file would stack a new copy of the app.
     assert!(MANIFEST.contains(r#"android:launchMode="singleTask""#));
 }
+
+#[test]
+fn the_activity_copies_content_uris() {
+    // DoD L7: RuneActivity cannot read content://; FolioActivity copies then opens.
+    assert!(MANIFEST.contains(r#"android:name="app.folio.FolioActivity""#));
+}

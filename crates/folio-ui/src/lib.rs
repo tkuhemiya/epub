@@ -13,7 +13,9 @@ use std::rc::Rc;
 
 use folio_core::{Face, History, ThemeMode, Typography};
 use folio_layout::{Geometry, Settings};
-use rune::{Cx, El};
+use rune::{Align, Cx, El, el, text};
+
+use crate::style::{CAPTION, color};
 
 pub use activity::Activity;
 pub use book::{Book, Resources, Spot, Turn};
@@ -55,6 +57,8 @@ pub struct State {
     pub theme: ThemeMode,
     /// The last book Android asked us to open (a `content://` or `file://` URI).
     pub opened: Option<String>,
+    /// User-visible message when an incoming EPUB could not be opened (DoD L7).
+    pub open_error: Option<String>,
     pub book: Option<Book>,
     pub typography: Typography,
     /// The reading menu, opened by a centre tap.
@@ -141,8 +145,15 @@ impl State {
         self.typography = typography;
     }
 
+    /// Hide system bars and keep the screen on: a book is on screen, not the activity chart (A1, A5).
+    #[must_use]
+    pub fn reading_chrome(&self) -> bool {
+        self.book.is_some() && self.activity.is_none()
+    }
+
     /// DoD I1: left 30% goes back, the centre opens the menu, the rest goes forward.
     pub fn tap(&mut self, x: f32, y: f32) {
+        self.open_error = None;
         if self.menu {
             self.menu = false;
             return;
@@ -212,13 +223,33 @@ impl State {
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    if let Some(a) = &s.activity {
-        return activity::view(s, a, cx);
-    }
-    match &s.book {
-        Some(book) => reader::view(s, book, cx),
-        None => home::view(s, cx),
-    }
+    let page = if let Some(a) = &s.activity {
+        activity::view(s, a, cx)
+    } else {
+        match &s.book {
+            Some(book) => reader::view(s, book, cx),
+            None => home::view(s, cx),
+        }
+    };
+    let Some(msg) = s.open_error.as_deref() else {
+        return page;
+    };
+    let (width, height) = cx.window_size();
+    let [_, right, bottom, left] = cx.safe_area();
+    let msg_w = (width - left - right - 48.0).max(0.0);
+    let palette = s.theme.palette(cx.system_dark());
+    let muted = color(palette.text).alpha(0.8);
+    el().w_full().h_full().child(page).child(
+        text(msg.to_owned())
+            .key("open-error")
+            .font(CAPTION)
+            .color(muted)
+            .wrap()
+            .align(Align::Center)
+            .w(msg_w)
+            .absolute(left + 24.0, height - bottom - 96.0)
+            .on_press(|s: &mut State| s.open_error = None),
+    )
 }
 
 #[cfg(test)]

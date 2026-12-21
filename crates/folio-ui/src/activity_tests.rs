@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use folio_core::{History, PageRead, ThemeMode};
 use folio_doc::{Styling, parse_chapter};
-use rune::{Env, Runtime};
+use rune::{BackGestureEvent, Env, Runtime};
 
 use crate::{Book, Shelf, Spot, State, view};
 
@@ -200,4 +200,81 @@ fn turning_a_page_logs_the_page_just_read() {
     let (book, title, words) = &reads[0];
     assert_eq!((book.as_str(), title.as_str()), ("book-id", "A Test"));
     assert!(*words > 50, "a full page holds more than {words} words");
+}
+
+// DoD I1, P1: Back closes the menu or activity screen, not the reader itself.
+#[test]
+fn back_closes_overlays_before_leaving_the_app() {
+    let log = Rc::new(Log::default());
+    let mut rt = runtime(log);
+    assert!(
+        !rt.back_gesture(BackGestureEvent::Committed),
+        "plain reader lets Android handle Back"
+    );
+    tap(&mut rt, "reader");
+    assert!(rt.state.menu);
+    assert!(rt.back_gesture(BackGestureEvent::Committed));
+    rt.frame(0.016);
+    assert!(!rt.state.menu, "Back closes the reading menu");
+    assert!(rt.state.book.is_some(), "Back keeps the book open");
+
+    tap(&mut rt, "reader");
+    tap(&mut rt, "open-activity");
+    assert!(rt.state.activity.is_some());
+    assert!(rt.back_gesture(BackGestureEvent::Committed));
+    rt.frame(0.016);
+    assert!(rt.state.activity.is_none(), "Back closes Reading activity");
+    assert!(rt.state.book.is_some(), "Back returns to the book");
+}
+
+#[test]
+fn the_activity_header_fits_a_narrow_phone() {
+    let mut state = State {
+        theme: ThemeMode::Dark,
+        book: Some(book()),
+        shelf: Some(Rc::new(Log::default())),
+        ..State::default()
+    };
+    state.open_activity();
+    let mut rt = Runtime::new(
+        state,
+        view,
+        (384.0, 800.0),
+        Env {
+            system_dark: true,
+            scale: 1.875,
+        },
+    );
+    rt.frame(0.0);
+    let elems = rt.elements();
+    let title = elems
+        .iter()
+        .find(|e| e.key.as_deref() == Some("activity-title"))
+        .unwrap();
+    let done = elems
+        .iter()
+        .find(|e| e.key.as_deref() == Some("activity-done"))
+        .unwrap();
+    assert!(
+        done.rect[0] + done.rect[2] + 10.0 <= title.rect[0],
+        "back button right {} collides with title left {}",
+        done.rect[0] + done.rect[2],
+        title.rect[0]
+    );
+    assert!(
+        done.rect[2] >= 48.0 && done.rect[3] >= 48.0,
+        "back button is {}x{} dp (must be >= 48x48)",
+        done.rect[2],
+        done.rect[3]
+    );
+    assert!(
+        title.rect[0] + title.rect[2] <= 384.0 - 18.0,
+        "title right {} overflows screen margin",
+        title.rect[0] + title.rect[2]
+    );
+    assert!(
+        title.rect[3] < 45.0,
+        "title wrapped unexpectedly on 384 dp: height {} pt",
+        title.rect[3]
+    );
 }
