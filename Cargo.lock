@@ -95,7 +95,9 @@ dependencies = [
  "folio-doc",
  "folio-epub",
  "folio-layout",
+ "folio-library",
  "folio-ui",
+ "serde_json",
 ]
 
 [[package]]

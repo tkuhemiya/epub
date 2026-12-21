@@ -1,0 +1,197 @@
+{
+  "schema_version": 2,
+  "defaults": {
+    "warmup_runs": 1,
+    "measured_runs": 3,
+    "regression_pct_timing": 20.0,
+    "regression_pct_memory": 10.0,
+    "regression_abs_floor_ms": 2.0,
+    "regression_abs_floor_kb": 1024
+  },
+  "scenarios": [
+    {
+      "id": "small_doc_load_paginate",
+      "name": "Small document load & pagination",
+      "runner": "host",
+      "status": "enforced",
+      "fixture": "corpus/perf-small.epub",
+      "fixture_profile": "small",
+      "dod": ["Q3", "L1"],
+      "description": "Fast path for opening, parsing, importing, and paginating a short 3-chapter EPUB.",
+      "metrics": {
+        "loading.load_full_ms": { "gate": 60.0, "target": 20.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 40.0, "target": 10.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_ragged.total_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_ragged.chapter_p95_ms": { "gate": 120.0, "target": 50.0, "unit": "ms", "kind": "timing" },
+        "memory_kb.peak_hwm": { "gate": 40960, "target": 30720, "unit": "KB", "kind": "memory" },
+        "memory_kb.retention_growth_kb": { "gate": 1024, "target": 256, "unit": "KB", "kind": "memory", "no_relative": true }
+      }
+    },
+    {
+      "id": "large_doc_load_paginate",
+      "name": "Large illustrated document load & pagination",
+      "runner": "host",
+      "status": "enforced",
+      "fixture": "corpus/perf-large.epub",
+      "fixture_profile": "large",
+      "dod": ["Q3", "L1", "N1", "N3"],
+      "description": "12-chapter book with 3 high-res PNG plates and 4 SVG diagrams; covers ragged, justified, and reflow.",
+      "metrics": {
+        "loading.load_full_ms": { "gate": 150.0, "target": 80.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 250.0, "target": 100.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_ragged.chapter_p95_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_justified.chapter_p95_ms": { "gate": 320.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.theme_dark.ms": { "gate": 120.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.narrow_384dp.ms": { "gate": 6.0, "target": 4.0, "unit": "ms", "kind": "timing" },
+        "memory_kb.peak_hwm": { "gate": 65536, "target": 51200, "unit": "KB", "kind": "memory" },
+        "memory_kb.retention_growth_kb": { "gate": 2048, "target": 512, "unit": "KB", "kind": "memory", "no_relative": true }
+      }
+    },
+    {
+      "id": "complex_stress_doc",
+      "name": "Worst-case stress document (25 ch, 8 plates, 12 SVGs)",
+      "runner": "host",
+      "status": "enforced",
+      "fixture": "corpus/stress-heavy.epub",
+      "fixture_profile": "stress",
+      "dod": ["Q3", "Q5", "L1", "N3"],
+      "description": "16.3 MiB, 206k-word anthology testing worst-case parse, load, pagination, reflow, and 5-cycle memory retention.",
+      "metrics": {
+        "loading.epub_open_ms": { "gate": 80.0, "target": 30.0, "unit": "ms", "kind": "timing" },
+        "loading.load_full_ms": { "gate": 300.0, "target": 150.0, "unit": "ms", "kind": "timing" },
+        "loading.first_chapter_paginate_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "loading.library_add_ms": { "gate": 500.0, "target": 250.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_ragged.chapter_p95_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "pagination_s24_justified.chapter_p95_ms": { "gate": 320.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.theme_dark.ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.rotate_landscape.ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.face_source_serif.ms": { "gate": 300.0, "target": 120.0, "unit": "ms", "kind": "timing" },
+        "reflow_chapter_0.narrow_384dp.ms": { "gate": 6.0, "target": 4.0, "unit": "ms", "kind": "timing" },
+        "memory_kb.peak_hwm": { "gate": 102400, "target": 102400, "unit": "KB", "kind": "memory" },
+        "memory_kb.retention_growth_kb": { "gate": 2048, "target": 512, "unit": "KB", "kind": "memory", "no_relative": true }
+      }
+    },
+    {
+      "id": "render_reading_light_120hz",
+      "name": "Static reading page at 120 FPS (idle check)",
+      "runner": "rune-headless",
+      "status": "enforced",
+      "scene": "reading-light",
+      "book": "corpus/stress-heavy.epub",
+      "frames": 24,
+      "fps": 120,
+      "dod": ["Q1", "Q6"],
+      "description": "Verifies zero animating frames at rest and frame CPU well under 8.33 ms.",
+      "metrics": {
+        "frame_cpu_p95_ms": { "gate": 8.33, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "at_rest_cpu_p95_ms": { "gate": 8.33, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "over_budget_after_first": { "gate": 0, "target": 0, "unit": "frames", "kind": "count", "no_relative": true }
+      }
+    },
+    {
+      "id": "render_reading_menu_blur_120hz",
+      "name": "Reading menu with backdrop blur at 120 FPS",
+      "runner": "rune-headless",
+      "status": "enforced",
+      "scene": "reading-menu",
+      "book": "corpus/stress-heavy.epub",
+      "frames": 24,
+      "fps": 120,
+      "dod": ["Q6"],
+      "description": "Tracks CPU and layout cost of the blurred menu scrim over a dense text page.",
+      "metrics": {
+        "frame_cpu_p95_ms": { "gate": 8.33, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "over_budget_after_first": { "gate": 0, "target": 0, "unit": "frames", "kind": "count", "no_relative": true }
+      }
+    },
+    {
+      "id": "render_activity_grid_120hz",
+      "name": "Reading activity 365-day grid at 120 FPS",
+      "runner": "rune-headless",
+      "status": "enforced",
+      "scene": "activity",
+      "frames": 24,
+      "fps": 120,
+      "dod": ["P1", "Q6"],
+      "description": "Renders ~409 layout nodes (365 day squares + stats) within the 8.33 ms budget.",
+      "metrics": {
+        "frame_cpu_p95_ms": { "gate": 8.33, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "over_budget_after_first": { "gate": 0, "target": 0, "unit": "frames", "kind": "count", "no_relative": true }
+      }
+    },
+    {
+      "id": "render_library_cards_120hz",
+      "name": "Home library cards at 120 FPS",
+      "runner": "rune-headless",
+      "status": "enforced",
+      "scene": "library",
+      "frames": 24,
+      "fps": 120,
+      "dod": ["L8", "Q6"],
+      "description": "Home screen library card list rendering under 120 FPS frame budget.",
+      "metrics": {
+        "frame_cpu_p95_ms": { "gate": 8.33, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "over_budget_after_first": { "gate": 0, "target": 0, "unit": "frames", "kind": "count", "no_relative": true }
+      }
+    },
+    {
+      "id": "render_rapid_page_turns_120hz",
+      "name": "Rapid scripted page turns at 120 FPS",
+      "runner": "rune-headless",
+      "status": "enforced",
+      "scene": "reading-light",
+      "book": "corpus/stress-heavy.epub",
+      "script": "perf/scripts/rapid-turns.json",
+      "frames": 120,
+      "fps": 120,
+      "dod": ["N2", "Q2", "Q6"],
+      "description": "4 rapid forward/back taps triggering page-turn transitions at 120 Hz. Tracks animating p95 CPU and first-turn spike.",
+      "metrics": {
+        "animating_cpu_p95_ms": { "gate": 2.0, "target": 1.5, "unit": "ms", "kind": "timing" },
+        "at_rest_cpu_p95_ms": { "gate": 2.0, "target": 1.0, "unit": "ms", "kind": "timing" },
+        "frame_cpu_max_ms": { "gate": 350.0, "target": 16.66, "unit": "ms", "kind": "timing", "note": "Current baseline includes ~165 ms cold first-turn spike; lower once warmup lands." },
+        "over_budget_after_first": { "gate": 1, "target": 0, "unit": "frames", "kind": "count", "no_relative": true }
+      }
+    },
+    {
+      "id": "device_startup_idle_turns_mem",
+      "name": "Android real-device startup, idle (Q1), rapid turns, menu blur, book switching",
+      "runner": "android-dedicated",
+      "status": "requires_hardware",
+      "dod": ["Q1", "Q2", "Q3", "Q4", "Q5"],
+      "description": "Runs scripts/perf-android.sh on a dedicated self-hosted Android device (SM-A125F 60 Hz baseline today; S24 FE 120 Hz target)."
+    },
+    {
+      "id": "continuous_scroll_reading",
+      "name": "Continuous scroll reading at varying speeds",
+      "runner": "planned",
+      "status": "blocked_on_feature",
+      "dod": ["N1"],
+      "description": "Book continuous scroll mode is not implemented yet (only paginated reading and library list scroll exist)."
+    },
+    {
+      "id": "rapid_zoom_and_pan",
+      "name": "Rapid pinch-zoom and panning on diagrams/plates",
+      "runner": "planned",
+      "status": "blocked_on_feature",
+      "dod": ["L1"],
+      "description": "Interactive zoom and pan are not implemented yet."
+    },
+    {
+      "id": "content_editing_highlights",
+      "name": "Content editing (highlights and notes) + animations",
+      "runner": "planned",
+      "status": "blocked_on_feature",
+      "dod": ["H1", "H2"],
+      "description": "Highlight/note creation and editing UI are not implemented yet."
+    },
+    {
+      "id": "extended_soak_4h",
+      "name": "Extended 4-hour reading soak & battery check",
+      "runner": "android-dedicated",
+      "status": "scheduled_nightly",
+      "dod": ["Q4", "Q5"],
+      "description": "Dedicated hardware runner nightly job verifying 0 crashes and <= 5%/h battery over prolonged reading."
+    }
+  ]
+}

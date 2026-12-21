@@ -1,0 +1,70 @@
+{
+  "book": {
+    "blocks": 2642,
+    "chars": 1723299,
+    "file_bytes": 17069522,
+    "path": "corpus/stress-heavy.epub",
+    "raster_images": 8,
+    "spine_items": 25,
+    "svg_assets": 12,
+    "svg_image_refs": 13,
+    "words": 206397
+  },
+  "loading": {
+    "epub_open_ms": 17.82,
+    "file_read_ms": 70.55,
+    "first_chapter_paginate_ms": 133.94,
+    "library_add_ms": 238.01,
+    "library_write_bytes": 0,
+    "load_full_ms": 127.62,
+    "load_read_bytes": 16556032
+  },
+  "memory_kb": {
+    "after_drop": 38120,
+    "after_load": 49432,
+    "after_paginate": 57936,
+    "before": 7416,
+    "cycle_rss_kb": [
+      71332,
+      71332,
+      71332,
+      71332,
+      71332
+    ],
+    "peak_hwm": 71148,
+    "retention_growth_kb": 0
+  },
+  "pagination_s24_justified": {
+    "chapter_max_ms": 189.95,
+    "chapter_p95_ms": 166.23,
+    "pages": 1332,
+    "total_ms": 4023.08
+  },
+  "pagination_s24_ragged": {
+    "chapter_max_ms": 145.66,
+    "chapter_mean_ms": 137.29,
+    "chapter_p50_ms": 136.79,
+    "chapter_p95_ms": 140.98,
+    "pages": 1346,
+    "pages_per_sec": 392.16,
+    "total_ms": 3432.3
+  },
+  "reflow_chapter_0": {
+    "face_source_serif": {
+      "ms": 143.26,
+      "pages": 57
+    },
+    "narrow_384dp": {
+      "ms": 3.93,
+      "pages": 63
+    },
+    "rotate_landscape": {
+      "ms": 132.06,
+      "pages": 60
+    },
+    "theme_dark": {
+      "ms": 133.45,
+      "pages": 59
+    }
+  }
+}

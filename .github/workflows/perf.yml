@@ -1,0 +1,112 @@
+# Automated scenario-based performance suite (absolute budgets + baseline regression checks).
+# Runs deterministic host & Rune headless 120 FPS scenarios on every relevant PR and push to main.
+# Real-device GPU/VRAM/FPS/battery scenarios belong on a dedicated self-hosted Android runner.
+name: perf
+
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "apps/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "perf/**"
+      - "docs/perf-budgets.json"
+      - "docs/perf-baseline/**"
+      - "scripts/generate-stress-epub.py"
+      - "scripts/perf-suite.py"
+      - ".github/workflows/perf.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "apps/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "perf/**"
+      - "docs/perf-budgets.json"
+      - "docs/perf-baseline/**"
+      - "scripts/generate-stress-epub.py"
+      - "scripts/perf-suite.py"
+      - ".github/workflows/perf.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries Rune loads (headless Vulkan/software)
+        run: >
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends
+          pkg-config libxkbcommon0 libwayland-client0 libvulkan1 mesa-vulkan-drivers
+          libfontconfig1 fonts-dejavu-core
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: perf-cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Build release folio-cli and headless folio (rune/tooling)
+        run: |
+          cargo build --release -p folio-cli
+          cargo build --release -p folio --features rune/tooling
+      - name: Generate deterministic EPUB fixtures (small, large, stress)
+        run: |
+          python3 scripts/generate-stress-epub.py --profile small corpus/perf-small.epub
+          python3 scripts/generate-stress-epub.py --profile large corpus/perf-large.epub
+          python3 scripts/generate-stress-epub.py --profile stress corpus/stress-heavy.epub
+      - name: Run scenario suite and enforce budgets + regressions
+        id: suite
+        run: |
+          python3 scripts/perf-suite.py \
+            --scenarios perf/scenarios.json \
+            --cli-bin ./target/release/folio-cli \
+            --rune-bin ./target/release/folio \
+            --baseline docs/perf-baseline/suite-baseline.json \
+            --out perf-report.json \
+            --markdown perf-report.md \
+            --history perf-history.jsonl \
+            --warmup 1 \
+            --runs 3
+      - name: Write GitHub step summary
+        if: always()
+        run: |
+          if [ -f perf-report.md ]; then
+            cat perf-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload performance artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-report-${{ github.sha }}
+          retention-days: 90
+          path: |
+            perf-report.json
+            perf-report.md
+            perf-history.jsonl
+
+  # Dedicated hardware runner template (enable once a self-hosted runner with an S24 FE is attached).
+  # Never run GPU/VRAM/FPS/battery gates on shared ubuntu-latest runners.
+  android-device-template:
+    if: github.event_name == 'workflow_dispatch' && false
+    runs-on: [self-hosted, android, s24-fe]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect real-device specs & push fixtures
+        run: |
+          scripts/perf-android.sh specs
+          scripts/perf-android.sh prepare
+      - name: Run idle (DoD Q1) & crash check
+        run: |
+          scripts/perf-android.sh idle 60
+          scripts/perf-android.sh crashes

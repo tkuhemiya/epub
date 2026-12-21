@@ -1,0 +1,70 @@
+{
+  "book": {
+    "blocks": 2528,
+    "chars": 731044,
+    "file_bytes": 24864480,
+    "path": "corpus/pg-pride-and-prejudice.epub",
+    "raster_images": 164,
+    "spine_items": 9,
+    "svg_assets": 0,
+    "svg_image_refs": 0,
+    "words": 130247
+  },
+  "loading": {
+    "epub_open_ms": 26.12,
+    "file_read_ms": 106.13,
+    "first_chapter_paginate_ms": 0.0,
+    "library_add_ms": 347.14,
+    "library_write_bytes": 0,
+    "load_full_ms": 114.17,
+    "load_read_bytes": 24489984
+  },
+  "memory_kb": {
+    "after_drop": 43256,
+    "after_load": 59348,
+    "after_paginate": 67616,
+    "before": 7120,
+    "cycle_rss_kb": [
+      91692,
+      91692,
+      91692,
+      91692,
+      91692
+    ],
+    "peak_hwm": 91492,
+    "retention_growth_kb": 0
+  },
+  "pagination_s24_justified": {
+    "chapter_max_ms": 619.54,
+    "chapter_p95_ms": 493.19,
+    "pages": 628,
+    "total_ms": 2843.83
+  },
+  "pagination_s24_ragged": {
+    "chapter_max_ms": 300.76,
+    "chapter_mean_ms": 168.33,
+    "chapter_p50_ms": 229.11,
+    "chapter_p95_ms": 286.75,
+    "pages": 637,
+    "pages_per_sec": 420.47,
+    "total_ms": 1514.96
+  },
+  "reflow_chapter_0": {
+    "face_source_serif": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "narrow_384dp": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "rotate_landscape": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "theme_dark": {
+      "ms": 0.0,
+      "pages": 1
+    }
+  }
+}

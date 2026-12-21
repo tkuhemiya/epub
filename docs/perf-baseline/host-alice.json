@@ -1,0 +1,70 @@
+{
+  "book": {
+    "blocks": 866,
+    "chars": 161560,
+    "file_bytes": 189251,
+    "path": "corpus/pg-alice.epub",
+    "raster_images": 1,
+    "spine_items": 15,
+    "svg_assets": 0,
+    "svg_image_refs": 0,
+    "words": 29580
+  },
+  "loading": {
+    "epub_open_ms": 0.64,
+    "file_read_ms": 1.06,
+    "first_chapter_paginate_ms": 0.0,
+    "library_add_ms": 2.86,
+    "library_write_bytes": 0,
+    "load_full_ms": 22.15,
+    "load_read_bytes": 2433024
+  },
+  "memory_kb": {
+    "after_drop": 22696,
+    "after_load": 9688,
+    "after_paginate": 21580,
+    "before": 7580,
+    "cycle_rss_kb": [
+      22536,
+      22608,
+      22672,
+      22696,
+      22696
+    ],
+    "peak_hwm": 22696,
+    "retention_growth_kb": 160
+  },
+  "pagination_s24_justified": {
+    "chapter_max_ms": 80.15,
+    "chapter_p95_ms": 72.45,
+    "pages": 141,
+    "total_ms": 794.0
+  },
+  "pagination_s24_ragged": {
+    "chapter_max_ms": 89.7,
+    "chapter_mean_ms": 30.23,
+    "chapter_p50_ms": 29.54,
+    "chapter_p95_ms": 44.68,
+    "pages": 143,
+    "pages_per_sec": 315.34,
+    "total_ms": 453.47
+  },
+  "reflow_chapter_0": {
+    "face_source_serif": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "narrow_384dp": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "rotate_landscape": {
+      "ms": 0.0,
+      "pages": 1
+    },
+    "theme_dark": {
+      "ms": 0.0,
+      "pages": 1
+    }
+  }
+}

@@ -1,0 +1,966 @@
+{
+  "schema_version": 1,
+  "git": {
+    "sha": "d055932dafea",
+    "branch": "main",
+    "timestamp": "2026-12-21T10:54:15Z"
+  },
+  "host": {
+    "platform": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+    "machine": "x86_64",
+    "cpu_count": 4,
+    "python": "3.14.4"
+  },
+  "config": {
+    "warmup": 1,
+    "runs": 3,
+    "relative_check": false
+  },
+  "summary": {
+    "status": "PASS",
+    "passed": 39,
+    "failed": 0,
+    "skipped_scenarios": 5
+  },
+  "scenarios": [
+    {
+      "id": "small_doc_load_paginate",
+      "name": "Small document load & pagination",
+      "status": "PASS",
+      "description": "Fast path for opening, parsing, importing, and paginating a short 3-chapter EPUB.",
+      "metrics": {
+        "loading.load_full_ms": {
+          "median": 3.06,
+          "mean": 3.07,
+          "min": 3.04,
+          "max": 3.11,
+          "cv_pct": 0.96,
+          "samples": 3
+        },
+        "loading.library_add_ms": {
+          "median": 0.42,
+          "mean": 0.41,
+          "min": 0.39,
+          "max": 0.42,
+          "cv_pct": 3.45,
+          "samples": 3
+        },
+        "pagination_s24_ragged.total_ms": {
+          "median": 73.0,
+          "mean": 73.137,
+          "min": 72.84,
+          "max": 73.57,
+          "cv_pct": 0.43,
+          "samples": 3
+        },
+        "pagination_s24_ragged.chapter_p95_ms": {
+          "median": 25.08,
+          "mean": 25.227,
+          "min": 25.0,
+          "max": 25.6,
+          "cv_pct": 1.05,
+          "samples": 3
+        },
+        "memory_kb.peak_hwm": {
+          "median": 20348.0,
+          "mean": 20278.667,
+          "min": 20064.0,
+          "max": 20424.0,
+          "cv_pct": 0.76,
+          "samples": 3
+        },
+        "memory_kb.retention_growth_kb": {
+          "median": 184.0,
+          "mean": 182.667,
+          "min": 176.0,
+          "max": 188.0,
+          "cv_pct": 2.73,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "loading.load_full_ms",
+          "unit": "ms",
+          "median": 3.06,
+          "min": 3.04,
+          "max": 3.11,
+          "cv_pct": 0.96,
+          "budget": 60.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "loading.library_add_ms",
+          "unit": "ms",
+          "median": 0.42,
+          "min": 0.39,
+          "max": 0.42,
+          "cv_pct": 3.45,
+          "budget": 40.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_ragged.total_ms",
+          "unit": "ms",
+          "median": 73.0,
+          "min": 72.84,
+          "max": 73.57,
+          "cv_pct": 0.43,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_ragged.chapter_p95_ms",
+          "unit": "ms",
+          "median": 25.08,
+          "min": 25.0,
+          "max": 25.6,
+          "cv_pct": 1.05,
+          "budget": 120.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.peak_hwm",
+          "unit": "KB",
+          "median": 20348.0,
+          "min": 20064.0,
+          "max": 20424.0,
+          "cv_pct": 0.76,
+          "budget": 65536,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.retention_growth_kb",
+          "unit": "KB",
+          "median": 184.0,
+          "min": 176.0,
+          "max": 188.0,
+          "cv_pct": 2.73,
+          "budget": 2048,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "large_doc_load_paginate",
+      "name": "Large illustrated document load & pagination",
+      "status": "PASS",
+      "description": "12-chapter book with 3 high-res PNG plates and 4 SVG diagrams; covers ragged, justified, and reflow.",
+      "metrics": {
+        "loading.load_full_ms": {
+          "median": 38.58,
+          "mean": 38.48,
+          "min": 37.98,
+          "max": 38.88,
+          "cv_pct": 0.97,
+          "samples": 3
+        },
+        "loading.library_add_ms": {
+          "median": 48.53,
+          "mean": 48.76,
+          "min": 48.44,
+          "max": 49.31,
+          "cv_pct": 0.8,
+          "samples": 3
+        },
+        "pagination_s24_ragged.chapter_p95_ms": {
+          "median": 91.09,
+          "mean": 91.11,
+          "min": 91.07,
+          "max": 91.17,
+          "cv_pct": 0.05,
+          "samples": 3
+        },
+        "pagination_s24_justified.chapter_p95_ms": {
+          "median": 111.29,
+          "mean": 111.623,
+          "min": 111.06,
+          "max": 112.52,
+          "cv_pct": 0.57,
+          "samples": 3
+        },
+        "reflow_chapter_0.theme_dark.ms": {
+          "median": 91.82,
+          "mean": 93.15,
+          "min": 91.64,
+          "max": 95.99,
+          "cv_pct": 2.16,
+          "samples": 3
+        },
+        "reflow_chapter_0.narrow_384dp.ms": {
+          "median": 2.65,
+          "mean": 2.677,
+          "min": 2.64,
+          "max": 2.74,
+          "cv_pct": 1.68,
+          "samples": 3
+        },
+        "memory_kb.peak_hwm": {
+          "median": 32908.0,
+          "mean": 33001.333,
+          "min": 32752.0,
+          "max": 33344.0,
+          "cv_pct": 0.76,
+          "samples": 3
+        },
+        "memory_kb.retention_growth_kb": {
+          "median": 1460.0,
+          "mean": 1460.0,
+          "min": 1452.0,
+          "max": 1468.0,
+          "cv_pct": 0.45,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "loading.load_full_ms",
+          "unit": "ms",
+          "median": 38.58,
+          "min": 37.98,
+          "max": 38.88,
+          "cv_pct": 0.97,
+          "budget": 150.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "loading.library_add_ms",
+          "unit": "ms",
+          "median": 48.53,
+          "min": 48.44,
+          "max": 49.31,
+          "cv_pct": 0.8,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_ragged.chapter_p95_ms",
+          "unit": "ms",
+          "median": 91.09,
+          "min": 91.07,
+          "max": 91.17,
+          "cv_pct": 0.05,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_justified.chapter_p95_ms",
+          "unit": "ms",
+          "median": 111.29,
+          "min": 111.06,
+          "max": 112.52,
+          "cv_pct": 0.57,
+          "budget": 320.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.theme_dark.ms",
+          "unit": "ms",
+          "median": 91.82,
+          "min": 91.64,
+          "max": 95.99,
+          "cv_pct": 2.16,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.narrow_384dp.ms",
+          "unit": "ms",
+          "median": 2.65,
+          "min": 2.64,
+          "max": 2.74,
+          "cv_pct": 1.68,
+          "budget": 16.67,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.peak_hwm",
+          "unit": "KB",
+          "median": 32908.0,
+          "min": 32752.0,
+          "max": 33344.0,
+          "cv_pct": 0.76,
+          "budget": 98304,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.retention_growth_kb",
+          "unit": "KB",
+          "median": 1460.0,
+          "min": 1452.0,
+          "max": 1468.0,
+          "cv_pct": 0.45,
+          "budget": 4096,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "complex_stress_doc",
+      "name": "Worst-case stress document (25 ch, 8 plates, 12 SVGs)",
+      "status": "PASS",
+      "description": "16.3 MiB, 206k-word anthology testing worst-case parse, load, pagination, reflow, and 5-cycle memory retention.",
+      "metrics": {
+        "loading.epub_open_ms": {
+          "median": 9.27,
+          "mean": 11.963,
+          "min": 9.21,
+          "max": 17.41,
+          "cv_pct": 32.19,
+          "samples": 3
+        },
+        "loading.load_full_ms": {
+          "median": 65.21,
+          "mean": 86.03,
+          "min": 64.81,
+          "max": 128.07,
+          "cv_pct": 34.55,
+          "samples": 3
+        },
+        "loading.first_chapter_paginate_ms": {
+          "median": 66.75,
+          "mean": 89.593,
+          "min": 66.73,
+          "max": 135.3,
+          "cv_pct": 36.07,
+          "samples": 3
+        },
+        "loading.library_add_ms": {
+          "median": 238.76,
+          "mean": 199.62,
+          "min": 121.17,
+          "max": 238.93,
+          "cv_pct": 27.79,
+          "samples": 3
+        },
+        "pagination_s24_ragged.chapter_p95_ms": {
+          "median": 137.85,
+          "mean": 117.75,
+          "min": 70.42,
+          "max": 144.98,
+          "cv_pct": 28.53,
+          "samples": 3
+        },
+        "pagination_s24_justified.chapter_p95_ms": {
+          "median": 167.24,
+          "mean": 139.083,
+          "min": 82.75,
+          "max": 167.26,
+          "cv_pct": 28.64,
+          "samples": 3
+        },
+        "reflow_chapter_0.theme_dark.ms": {
+          "median": 134.35,
+          "mean": 111.91,
+          "min": 66.96,
+          "max": 134.42,
+          "cv_pct": 28.4,
+          "samples": 3
+        },
+        "reflow_chapter_0.rotate_landscape.ms": {
+          "median": 133.59,
+          "mean": 111.327,
+          "min": 66.22,
+          "max": 134.17,
+          "cv_pct": 28.65,
+          "samples": 3
+        },
+        "reflow_chapter_0.face_source_serif.ms": {
+          "median": 145.53,
+          "mean": 123.49,
+          "min": 71.48,
+          "max": 153.46,
+          "cv_pct": 29.9,
+          "samples": 3
+        },
+        "reflow_chapter_0.narrow_384dp.ms": {
+          "median": 3.99,
+          "mean": 3.577,
+          "min": 1.97,
+          "max": 4.77,
+          "cv_pct": 32.99,
+          "samples": 3
+        },
+        "memory_kb.peak_hwm": {
+          "median": 71120.0,
+          "mean": 71085.333,
+          "min": 70584.0,
+          "max": 71552.0,
+          "cv_pct": 0.56,
+          "samples": 3
+        },
+        "memory_kb.retention_growth_kb": {
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "loading.epub_open_ms",
+          "unit": "ms",
+          "median": 9.27,
+          "min": 9.21,
+          "max": 17.41,
+          "cv_pct": 32.19,
+          "budget": 80.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "loading.load_full_ms",
+          "unit": "ms",
+          "median": 65.21,
+          "min": 64.81,
+          "max": 128.07,
+          "cv_pct": 34.55,
+          "budget": 300.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "loading.first_chapter_paginate_ms",
+          "unit": "ms",
+          "median": 66.75,
+          "min": 66.73,
+          "max": 135.3,
+          "cv_pct": 36.07,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "loading.library_add_ms",
+          "unit": "ms",
+          "median": 238.76,
+          "min": 121.17,
+          "max": 238.93,
+          "cv_pct": 27.79,
+          "budget": 500.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_ragged.chapter_p95_ms",
+          "unit": "ms",
+          "median": 137.85,
+          "min": 70.42,
+          "max": 144.98,
+          "cv_pct": 28.53,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "pagination_s24_justified.chapter_p95_ms",
+          "unit": "ms",
+          "median": 167.24,
+          "min": 82.75,
+          "max": 167.26,
+          "cv_pct": 28.64,
+          "budget": 320.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.theme_dark.ms",
+          "unit": "ms",
+          "median": 134.35,
+          "min": 66.96,
+          "max": 134.42,
+          "cv_pct": 28.4,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.rotate_landscape.ms",
+          "unit": "ms",
+          "median": 133.59,
+          "min": 66.22,
+          "max": 134.17,
+          "cv_pct": 28.65,
+          "budget": 250.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.face_source_serif.ms",
+          "unit": "ms",
+          "median": 145.53,
+          "min": 71.48,
+          "max": 153.46,
+          "cv_pct": 29.9,
+          "budget": 300.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "reflow_chapter_0.narrow_384dp.ms",
+          "unit": "ms",
+          "median": 3.99,
+          "min": 1.97,
+          "max": 4.77,
+          "cv_pct": 32.99,
+          "budget": 16.67,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.peak_hwm",
+          "unit": "KB",
+          "median": 71120.0,
+          "min": 70584.0,
+          "max": 71552.0,
+          "cv_pct": 0.56,
+          "budget": 131072,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "memory_kb.retention_growth_kb",
+          "unit": "KB",
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "budget": 4096,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "render_reading_light_120hz",
+      "name": "Static reading page at 120 FPS (idle check)",
+      "status": "PASS",
+      "description": "Verifies zero animating frames at rest and frame CPU well under 8.33 ms.",
+      "metrics": {
+        "frame_cpu_p95_ms": {
+          "median": 0.989,
+          "mean": 1.144,
+          "min": 0.856,
+          "max": 1.586,
+          "cv_pct": 27.76,
+          "samples": 3
+        },
+        "at_rest_cpu_p95_ms": {
+          "median": 0.893,
+          "mean": 0.893,
+          "min": 0.855,
+          "max": 0.93,
+          "cv_pct": 3.43,
+          "samples": 3
+        },
+        "over_budget_after_first": {
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "frame_cpu_p95_ms",
+          "unit": "ms",
+          "median": 0.989,
+          "min": 0.856,
+          "max": 1.586,
+          "cv_pct": 27.76,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "at_rest_cpu_p95_ms",
+          "unit": "ms",
+          "median": 0.893,
+          "min": 0.855,
+          "max": 0.93,
+          "cv_pct": 3.43,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "over_budget_after_first",
+          "unit": "frames",
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "budget": 0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "render_reading_menu_blur_120hz",
+      "name": "Reading menu with backdrop blur at 120 FPS",
+      "status": "PASS",
+      "description": "Tracks CPU and layout cost of the blurred menu scrim over a dense text page.",
+      "metrics": {
+        "frame_cpu_p95_ms": {
+          "median": 1.503,
+          "mean": 5.504,
+          "min": 1.399,
+          "max": 13.609,
+          "cv_pct": 104.14,
+          "samples": 3
+        },
+        "over_budget_after_first": {
+          "median": 0.0,
+          "mean": 0.333,
+          "min": 0.0,
+          "max": 1.0,
+          "cv_pct": 141.42,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "frame_cpu_p95_ms",
+          "unit": "ms",
+          "median": 1.503,
+          "min": 1.399,
+          "max": 13.609,
+          "cv_pct": 104.14,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "over_budget_after_first",
+          "unit": "frames",
+          "median": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "cv_pct": 141.42,
+          "budget": 0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "render_activity_grid_120hz",
+      "name": "Reading activity 365-day grid at 120 FPS",
+      "status": "PASS",
+      "description": "Renders ~409 layout nodes (365 day squares + stats) within the 8.33 ms budget.",
+      "metrics": {
+        "frame_cpu_p95_ms": {
+          "median": 0.735,
+          "mean": 0.811,
+          "min": 0.708,
+          "max": 0.991,
+          "cv_pct": 15.72,
+          "samples": 3
+        },
+        "over_budget_after_first": {
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "frame_cpu_p95_ms",
+          "unit": "ms",
+          "median": 0.735,
+          "min": 0.708,
+          "max": 0.991,
+          "cv_pct": 15.72,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "over_budget_after_first",
+          "unit": "frames",
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "budget": 0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "render_library_cards_120hz",
+      "name": "Home library cards at 120 FPS",
+      "status": "PASS",
+      "description": "Home screen library card list rendering under 120 FPS frame budget.",
+      "metrics": {
+        "frame_cpu_p95_ms": {
+          "median": 0.947,
+          "mean": 1.828,
+          "min": 0.899,
+          "max": 3.638,
+          "cv_pct": 70.02,
+          "samples": 3
+        },
+        "over_budget_after_first": {
+          "median": 0.0,
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "frame_cpu_p95_ms",
+          "unit": "ms",
+          "median": 0.947,
+          "min": 0.899,
+          "max": 3.638,
+          "cv_pct": 70.02,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "over_budget_after_first",
+          "unit": "frames",
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "cv_pct": 0.0,
+          "budget": 0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "render_rapid_page_turns_120hz",
+      "name": "Rapid scripted page turns at 120 FPS",
+      "status": "PASS",
+      "description": "4 rapid forward/back taps triggering page-turn transitions at 120 Hz. Tracks animating p95 CPU and first-turn spike.",
+      "metrics": {
+        "animating_cpu_p95_ms": {
+          "median": 1.487,
+          "mean": 1.487,
+          "min": 1.393,
+          "max": 1.581,
+          "cv_pct": 5.16,
+          "samples": 3
+        },
+        "at_rest_cpu_p95_ms": {
+          "median": 0.416,
+          "mean": 0.417,
+          "min": 0.407,
+          "max": 0.429,
+          "cv_pct": 2.16,
+          "samples": 3
+        },
+        "frame_cpu_max_ms": {
+          "median": 165.058,
+          "mean": 162.797,
+          "min": 157.305,
+          "max": 166.029,
+          "cv_pct": 2.4,
+          "samples": 3
+        },
+        "over_budget_after_first": {
+          "median": 1.0,
+          "mean": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "cv_pct": 0.0,
+          "samples": 3
+        }
+      },
+      "results": [
+        {
+          "metric": "animating_cpu_p95_ms",
+          "unit": "ms",
+          "median": 1.487,
+          "min": 1.393,
+          "max": 1.581,
+          "cv_pct": 5.16,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "at_rest_cpu_p95_ms",
+          "unit": "ms",
+          "median": 0.416,
+          "min": 0.407,
+          "max": 0.429,
+          "cv_pct": 2.16,
+          "budget": 8.33,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "frame_cpu_max_ms",
+          "unit": "ms",
+          "median": 165.058,
+          "min": 157.305,
+          "max": 166.029,
+          "cv_pct": 2.4,
+          "budget": 350.0,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        },
+        {
+          "metric": "over_budget_after_first",
+          "unit": "frames",
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "cv_pct": 0.0,
+          "budget": 1,
+          "baseline": null,
+          "delta_pct": null,
+          "status": "PASS",
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "id": "device_startup_idle_turns_mem",
+      "name": "Android real-device startup, idle (Q1), rapid turns, menu blur, book switching",
+      "status": "requires_hardware",
+      "description": "Runs scripts/perf-android.sh on a dedicated self-hosted Android device (SM-A125F 60 Hz baseline today; S24 FE 120 Hz target).",
+      "results": [],
+      "metrics": {}
+    },
+    {
+      "id": "continuous_scroll_reading",
+      "name": "Continuous scroll reading at varying speeds",
+      "status": "blocked_on_feature",
+      "description": "Book continuous scroll mode is not implemented yet (only paginated reading and library list scroll exist).",
+      "results": [],
+      "metrics": {}
+    },
+    {
+      "id": "rapid_zoom_and_pan",
+      "name": "Rapid pinch-zoom and panning on diagrams/plates",
+      "status": "blocked_on_feature",
+      "description": "Interactive zoom and pan are not implemented yet.",
+      "results": [],
+      "metrics": {}
+    },
+    {
+      "id": "content_editing_highlights",
+      "name": "Content editing (highlights and notes) + animations",
+      "status": "blocked_on_feature",
+      "description": "Highlight/note creation and editing UI are not implemented yet.",
+      "results": [],
+      "metrics": {}
+    },
+    {
+      "id": "extended_soak_4h",
+      "name": "Extended 4-hour reading soak & battery check",
+      "status": "scheduled_nightly",
+      "description": "Dedicated hardware runner nightly job verifying 0 crashes and <= 5%/h battery over prolonged reading.",
+      "results": [],
+      "metrics": {}
+    }
+  ]
+}
