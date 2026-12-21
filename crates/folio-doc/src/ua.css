@@ -1,0 +1,29 @@
+/* Folio's user-agent stylesheet: HTML defaults, before the book's own CSS. */
+html, body, div, section, article, header, footer, nav, aside, main, blockquote, p, address,
+h1, h2, h3, h4, h5, h6, hgroup, ul, ol, dl, dt, dd, figure, figcaption, pre, center, hr,
+table, caption, details, summary, legend, fieldset, form, tr { display: block }
+li { display: list-item }
+td, th { display: table-cell }
+head, script, style, title, meta, link, template, noscript { display: none }
+h1 { font-size: 1.6em; font-weight: bold; margin-top: 1.2em; margin-bottom: 0.8em }
+h2 { font-size: 1.4em; font-weight: bold; margin-top: 1.2em; margin-bottom: 0.8em }
+h3 { font-size: 1.2em; font-weight: bold; margin-top: 1em; margin-bottom: 0.6em }
+h4 { font-size: 1.1em; font-weight: bold; margin-top: 1em; margin-bottom: 0.5em }
+h5, h6 { font-size: 1em; font-weight: bold; margin-top: 1em; margin-bottom: 0.5em }
+p { margin-top: 0; margin-bottom: 0 }
+blockquote { margin-top: 1em; margin-bottom: 1em; margin-left: 1.5em; margin-right: 1.5em }
+figure { margin-top: 1em; margin-bottom: 1em }
+center, figcaption, caption { text-align: center }
+i, em, cite, dfn, var, address { font-style: italic }
+b, strong, th, dt { font-weight: bold }
+small { font-size: 0.83em }
+sup { vertical-align: super; font-size: 0.75em }
+sub { vertical-align: sub; font-size: 0.75em }
+code, kbd, samp, tt { font-family: monospace }
+pre { white-space: pre; font-family: monospace; margin-top: 1em; margin-bottom: 1em }
+u, ins { text-decoration: underline }
+s, del, strike { text-decoration: line-through }
+ul, ol { margin-top: 0.5em; margin-bottom: 0.5em; margin-left: 1.5em }
+dd { margin-left: 1.5em }
+hr { margin-top: 1em; margin-bottom: 1em }
+table { margin-top: 0.5em; margin-bottom: 0.5em }

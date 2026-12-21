@@ -13,8 +13,17 @@ const RULES: &[(&str, &[&str])] = &[
     ("folio-core", &[]),
     // Reads EPUB containers. No UI, no Rune.
     ("folio-epub", &["roxmltree", "zip"]),
+    // XHTML + CSS to the document model. No container access, no Rune.
+    ("folio-doc", &["roxmltree"]),
+    // Pagination. Pure: line measuring comes in through a trait.
+    ("folio-layout", &["folio-core", "folio-doc"]),
+    // The book store: identity, private copies, positions. Std only, plus folio's parsers.
+    ("folio-library", &["folio-doc", "folio-epub"]),
     // Views. No file or platform access, so no epub parsing here either.
-    ("folio-ui", &["folio-core", "rune"]),
+    (
+        "folio-ui",
+        &["folio-core", "folio-doc", "folio-layout", "rune"],
+    ),
 ];
 
 /// Crates that may depend on anything: deployable apps and tooling.

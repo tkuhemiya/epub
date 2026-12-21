@@ -12,7 +12,10 @@ license = "MIT"
 # Exact pins. Rune is pre-release: move its rev only with `rune pins sync`, then `cargo xtask ci`.
 [workspace.dependencies]
 folio-core = { path = "crates/folio-core" }
+folio-doc = { path = "crates/folio-doc" }
 folio-epub = { path = "crates/folio-epub" }
+folio-layout = { path = "crates/folio-layout" }
+folio-library = { path = "crates/folio-library" }
 folio-ui = { path = "crates/folio-ui" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "53027b66d2b168f86a5920c42edc1fa17fbe0cc4" }
 roxmltree = "=0.21.3"

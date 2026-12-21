@@ -13,6 +13,11 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `cargo run -p folio -- --snap out.png --scene dark` | Headless render to PNG. Scenes: `light`, `dark`, `sepia`, `oled`, `opened` (with no scene, the theme follows the system). |
 | `rune dev` | Hot-patching dev loop (edits in `crates/folio-ui` patch live). |
 | `cargo run -p folio-cli -- inspect book.epub` | What the EPUB reader sees in a book. |
+| `cargo run -p folio-cli -- dump book.epub 3` | The document model of spine item 3. |
+| `scripts/fetch-corpus.sh` | Downloads the test corpus (`scripts/corpus.txt`) into `corpus/`. |
+| `cargo run --release -p folio-cli -- corpus corpus` | Parses every chapter of every corpus book (DoD L1). |
+| `cargo run --release -p folio-cli -- paginate corpus` | Paginates the corpus with Rune's text engine and checks the page invariants (N1, N3). |
+| `cargo run -p folio -- book.epub` | Desktop window reading a book (added to the library). Scenes `reading-light`, `reading-dark`, `reading-sepia`, `reading-oled`, `reading-page2`, `reading-menu`, `reading-images`, `reading-cover` need the corpus. |
 | `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
 | `rune android build -p folio --abi arm64-v8a` | Signed debug APK (use `--abi x86_64` for emulator). |
 | `bash scripts/setup-cloud-env.sh` | One-shot Android/toolchain setup (Ubuntu; idempotent). Cloud agents run this via `baseInstall`. |
@@ -25,7 +30,10 @@ First clone: `git config core.hooksPath .githooks`.
 |---|---|---|---|
 | `folio-core` | `crates/folio-core` | Domain: typography defaults, palettes and contrast, locators, reading-log maths. Pure, std only. | nothing |
 | `folio-epub` | `crates/folio-epub` | Reads EPUB containers: OPF metadata, manifest, spine, resource bytes. | `roxmltree`, `zip` |
-| `folio-ui` | `crates/folio-ui` | Rune views. Draws state; never reads files or calls the platform. | `folio-core`, `rune` |
+| `folio-doc` | `crates/folio-doc` | Chapter XHTML + CSS to the document model: blocks, styled runs, images, anchors, footnotes. The CSS subset is in `docs/CSS.md`. | `roxmltree` |
+| `folio-layout` | `crates/folio-layout` | Paginates a chapter. Pure: line measuring comes in through the `Measure` trait. | `folio-core`, `folio-doc` |
+| `folio-library` | `crates/folio-library` | The book store: SHA-256 identity, private copies, parsed books, saved positions. | `folio-doc`, `folio-epub` |
+| `folio-ui` | `crates/folio-ui` | Rune views and the Rune line measurer. Draws state; never reads files or calls the platform (book bytes come in through `Resources`, saves go out through `Shelf`). | `folio-core`, `folio-doc`, `folio-layout`, `rune` |
 | `folio` | `apps/folio` | The app: Android `cdylib` + desktop dev binary. Thin wiring. `AndroidManifest.xml` lives here. | anything |
 | `folio-cli` | `apps/folio-cli` | CLI over the same crates, for agents and debugging. | anything |
 | `xtask` | `xtask` | The fence. | anything |
