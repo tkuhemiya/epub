@@ -131,6 +131,36 @@ def parse_rune_stderr(text: str) -> dict[str, float]:
     return out
 
 
+def run_host_juggle_scenario(
+    scenario: dict[str, Any],
+    cli_bin: str,
+    warmup: int,
+    runs: int,
+) -> dict[str, Any]:
+    fixtures = scenario["fixtures"]
+    for item in fixtures:
+        ensure_fixture(item["profile"], item["path"])
+    paths = [item["path"] for item in fixtures]
+    raw_runs: list[dict[str, Any]] = []
+    for idx in range(warmup + runs):
+        res = subprocess.run(
+            [cli_bin, "juggle", *paths],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        data = json.loads(res.stdout)
+        if idx >= warmup:
+            raw_runs.append(data)
+
+    metrics: dict[str, dict[str, float]] = {}
+    for metric_key in scenario["metrics"]:
+        vals = [v for r in raw_runs if (v := dig(r, metric_key)) is not None]
+        if vals:
+            metrics[metric_key] = summarize_samples(vals)
+    return {"metrics": metrics, "raw_runs": len(raw_runs)}
+
+
 def run_rune_scenario(
     scenario: dict[str, Any],
     rune_bin: str,
@@ -335,6 +365,8 @@ def main() -> int:
             continue
         if runner == "host":
             measured = run_host_scenario(sc, args.cli_bin, warmup, runs)
+        elif runner == "host-juggle":
+            measured = run_host_juggle_scenario(sc, args.cli_bin, warmup, runs)
         elif runner == "rune-headless":
             if not args.rune_bin or not os.path.exists(args.rune_bin):
                 skipped_scenarios += 1

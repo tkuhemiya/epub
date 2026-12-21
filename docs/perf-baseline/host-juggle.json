@@ -1,0 +1,58 @@
+{
+  "books": [
+    "corpus/perf-small.epub",
+    "corpus/perf-large.epub",
+    "corpus/stress-heavy.epub"
+  ],
+  "files_open": {
+    "count": 3,
+    "max_ms": 262.52,
+    "median_ms": 114.13,
+    "p95_ms": 114.13,
+    "total_ms": 406.79
+  },
+  "files_open_per_book_ms": {
+    "corpus/perf-large.epub": 114.13,
+    "corpus/perf-small.epub": 30.15,
+    "corpus/stress-heavy.epub": 262.52
+  },
+  "library_open": {
+    "count": 9,
+    "max_ms": 250.8,
+    "median_ms": 72.5,
+    "p95_ms": 249.48,
+    "total_ms": 975.34
+  },
+  "library_open_per_book": {
+    "corpus/perf-large.epub": {
+      "count": 3,
+      "max_ms": 89.02,
+      "median_ms": 72.5,
+      "p95_ms": 72.5,
+      "total_ms": 221.96
+    },
+    "corpus/perf-small.epub": {
+      "count": 3,
+      "max_ms": 13.67,
+      "median_ms": 13.49,
+      "p95_ms": 13.49,
+      "total_ms": 29.0
+    },
+    "corpus/stress-heavy.epub": {
+      "count": 3,
+      "max_ms": 250.8,
+      "median_ms": 249.48,
+      "p95_ms": 249.48,
+      "total_ms": 724.38
+    }
+  },
+  "memory_kb": {
+    "peak_hwm": 61196,
+    "retention_growth_kb": 380,
+    "round_rss_kb": [
+      23868,
+      24056,
+      24248
+    ]
+  }
+}
