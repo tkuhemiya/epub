@@ -35,6 +35,9 @@ concurrency:
   group: perf-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   host-perf:
     runs-on: ubuntu-latest
@@ -54,12 +57,22 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: perf-cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-      - name: Build release folio-cli and headless folio (rune/tooling)
-        run: |
-          cargo build --release -p folio-cli
-          cargo build --release -p folio --features rune/tooling
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: Build release folio-cli and headless folio once (unified rune/tooling features)
+        run: cargo build --release -p folio-cli -p folio --features rune/tooling
+      - name: Cache deterministic EPUB fixtures
+        id: fixtures
+        uses: actions/cache@v4
+        with:
+          path: |
+            corpus/perf-small.epub
+            corpus/perf-large.epub
+            corpus/stress-heavy.epub
+          key: perf-fixtures-${{ hashFiles('scripts/generate-stress-epub.py') }}
       - name: Generate deterministic EPUB fixtures (small, large, stress)
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: |
           python3 scripts/generate-stress-epub.py --profile small corpus/perf-small.epub
           python3 scripts/generate-stress-epub.py --profile large corpus/perf-large.epub
