@@ -102,9 +102,12 @@ impl Book {
             return Some(Rc::clone(l));
         }
         let images = &self.images;
-        let layout = Rc::new(paginate(content, settings, &mut RuneMeasure, &|p| {
-            images.get(p).copied()
-        }));
+        let layout = Rc::new(paginate(
+            content,
+            settings,
+            &mut RuneMeasure(settings.typography.face),
+            &|p| images.get(p).copied(),
+        ));
         cache.chapters.insert(chapter, Rc::clone(&layout));
         Some(layout)
     }

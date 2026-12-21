@@ -6,7 +6,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use folio_core::ThemeMode;
+use folio_core::{Face, ThemeMode};
 use folio_doc::Position;
 use folio_ui::{Spot, State};
 use rune::{App, AppSpec};
@@ -49,7 +49,15 @@ pub fn spec() -> AppSpec<State> {
                 reading_scene(s, ThemeMode::Light, 0);
                 s.menu = true;
             }),
+            ("face-literata", |s| face_scene(s, Face::Literata)),
+            ("face-source-serif", |s| face_scene(s, Face::SourceSerif)),
+            ("face-garamond", |s| face_scene(s, Face::Garamond)),
+            ("face-source-sans", |s| face_scene(s, Face::SourceSans)),
+            ("face-inter", |s| face_scene(s, Face::Inter)),
+            ("face-atkinson", |s| face_scene(s, Face::Atkinson)),
         ],
+        fonts: folio_ui::FONTS,
+        families: folio_ui::FAMILIES,
         setup: Some(folio_ui::setup),
         ..AppSpec::new("Folio", S24_FE, init, folio_ui::view)
     }
@@ -95,6 +103,12 @@ fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
             book.at.pos = start.unwrap_or_default();
         }
     }
+}
+
+/// The reading scene in one face (DoD T3, T11).
+fn face_scene(s: &mut State, face: Face) {
+    s.typography.face = face;
+    reading_scene(s, ThemeMode::Light, 0);
 }
 
 fn book_scene(s: &mut State, path: &str, chapter: usize) {

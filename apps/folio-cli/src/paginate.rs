@@ -5,13 +5,21 @@
 use std::io::{self, Write};
 use std::time::Instant;
 
+use folio_core::Face;
 use folio_layout::{ItemKind, Layout, paginate};
-use folio_ui::{RuneMeasure, State};
+use folio_ui::{RuneMeasure, State, measuring_fonts};
 
 use crate::corpus::{books, chapter};
 
-pub(crate) fn run(dir: &str) -> Result<(), String> {
-    let state = State::default();
+pub(crate) fn run(dir: &str, face: Option<&str>) -> Result<(), String> {
+    let _fonts = measuring_fonts();
+    let mut state = State::default();
+    if let Some(id) = face {
+        state.typography.face = Face::ALL
+            .into_iter()
+            .find(|f| f.id() == id)
+            .ok_or_else(|| format!("no face {id}"))?;
+    }
     let settings = state.page_settings(412.0, 892.0, 0.0, 0.0);
     let none = |_: &str| None;
     let mut out = io::stdout().lock();
@@ -28,13 +36,25 @@ pub(crate) fn run(dir: &str) -> Result<(), String> {
             let Ok(ch) = chapter(&mut book, i) else {
                 continue;
             };
-            let layout = paginate(&ch, &settings, &mut RuneMeasure, &none);
+            let layout = paginate(
+                &ch,
+                &settings,
+                &mut RuneMeasure(settings.typography.face),
+                &none,
+            );
             book_pages += layout.pages.len();
             for issue in check(&layout) {
                 problems += 1;
                 writeln!(out, "FAIL {name} #{i}: {issue}").map_err(|e| e.to_string())?;
             }
-            if i % 7 == 0 && paginate(&ch, &settings, &mut RuneMeasure, &none) != layout {
+            if i % 7 == 0
+                && paginate(
+                    &ch,
+                    &settings,
+                    &mut RuneMeasure(settings.typography.face),
+                    &none,
+                ) != layout
+            {
                 problems += 1;
                 writeln!(out, "FAIL {name} #{i}: relayout differs").map_err(|e| e.to_string())?;
             }

@@ -1,6 +1,7 @@
 //! Folio's screens, as Rune views. Under `rune dev`, edits to function bodies here patch live.
 
 mod book;
+mod fonts;
 mod home;
 mod measure;
 mod reader;
@@ -13,6 +14,7 @@ use folio_layout::{Geometry, Settings};
 use rune::{Cx, El};
 
 pub use book::{Book, Resources, Spot, Turn};
+pub use fonts::{FAMILIES, FONTS, measuring_fonts};
 pub use measure::RuneMeasure;
 
 /// Where reading positions go. The app implements it over its library; the UI only calls it.
@@ -23,9 +25,6 @@ pub trait Shelf: std::fmt::Debug {
 /// Millimetres per logical point on a Galaxy S24 FE: 1080 px across at about 385 ppi, 2.625 px
 /// per point.
 pub const MM_PER_POINT: f32 = 25.4 / (385.0 / 2.625);
-
-/// x-height of Inter, Rune's bundled face, as a fraction of its size (1118 / 2048).
-const INTER_X_HEIGHT: f32 = 0.546;
 
 /// Everything the UI draws from.
 #[derive(Debug, Default)]
@@ -62,9 +61,9 @@ impl State {
         self.opened = Some(url.to_owned());
     }
 
-    /// Body font size in points for the x-height target (DoD T1).
+    /// Body font size in points for the x-height target (DoD T1), in the chosen face (T3).
     pub fn font_size(&self) -> f32 {
-        self.typography.x_height_mm / MM_PER_POINT / INTER_X_HEIGHT
+        self.typography.x_height_mm / MM_PER_POINT / fonts::x_height(self.typography.face)
     }
 
     /// The page settings for a window, which pagination depends on.
