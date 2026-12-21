@@ -237,6 +237,15 @@ impl Book {
         let before = self.chars_before.get(self.at.chapter).copied().unwrap_or(0) + within;
         ratio(before, self.total_chars)
     }
+
+    /// Rounded reading progress (`0..=100`) without lossy float casts.
+    #[must_use]
+    pub fn progress_percent(&self) -> u8 {
+        let clamped = (self.progress().clamp(0.0, 1.0) * 100.0).round();
+        (0u8..=100)
+            .find(|&p| f32::from(p) >= clamped)
+            .unwrap_or(100)
+    }
 }
 
 /// `part / whole` to a ten-thousandth, which is plenty for a progress bar.

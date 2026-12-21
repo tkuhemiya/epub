@@ -202,15 +202,11 @@ fn turning_a_page_logs_the_page_just_read() {
     assert!(*words > 50, "a full page holds more than {words} words");
 }
 
-// DoD I1, P1: Back closes the menu or activity screen, not the reader itself.
+// DoD I1, P1, L8: Back closes overlays, then returns to the home library, then exits.
 #[test]
 fn back_closes_overlays_before_leaving_the_app() {
     let log = Rc::new(Log::default());
     let mut rt = runtime(log);
-    assert!(
-        !rt.back_gesture(BackGestureEvent::Committed),
-        "plain reader lets Android handle Back"
-    );
     tap(&mut rt, "reader");
     assert!(rt.state.menu);
     assert!(rt.back_gesture(BackGestureEvent::Committed));
@@ -225,6 +221,14 @@ fn back_closes_overlays_before_leaving_the_app() {
     rt.frame(0.016);
     assert!(rt.state.activity.is_none(), "Back closes Reading activity");
     assert!(rt.state.book.is_some(), "Back returns to the book");
+
+    assert!(rt.back_gesture(BackGestureEvent::Committed));
+    rt.frame(0.016);
+    assert!(rt.state.book.is_none(), "Back returns to home library");
+    assert!(
+        !rt.back_gesture(BackGestureEvent::Committed),
+        "home screen lets Android handle Back"
+    );
 }
 
 #[test]

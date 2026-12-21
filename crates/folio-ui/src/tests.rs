@@ -175,3 +175,54 @@ fn the_home_activity_button_is_48dp() {
     assert!(btn.rect[3] >= 48.0, "home activity is {} dp", btn.rect[3]);
     assert_eq!(btn.role, "button");
 }
+
+#[derive(Debug)]
+struct LibraryShelfStub(Vec<crate::LibraryBook>);
+
+impl Shelf for LibraryShelfStub {
+    fn save_spot(&self, _book: &str, _spot: Spot) {}
+    fn library_books(&self) -> Vec<crate::LibraryBook> {
+        self.0.clone()
+    }
+    fn load_book(&self, id: &str) -> Option<Book> {
+        self.0
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| Book::new(b.id.clone(), b.title.clone(), Vec::new(), HashMap::new()))
+    }
+}
+
+// DoD L8, L7b: previously opened books appear as tappable cards beneath the title.
+#[test]
+fn home_library_cards_reopen_books() {
+    let entries = vec![
+        crate::LibraryBook {
+            id: "alice".into(),
+            title: "Alice's Adventures in Wonderland".into(),
+            author: "Lewis Carroll".into(),
+            percent: 12,
+        },
+        crate::LibraryBook {
+            id: "pride".into(),
+            title: "Pride and Prejudice".into(),
+            author: "Jane Austen".into(),
+            percent: 0,
+        },
+    ];
+    let mut state = State {
+        shelf: Some(std::rc::Rc::new(LibraryShelfStub(entries))),
+        ..State::default()
+    };
+    state.refresh_library();
+    let mut rt = runtime(state, true);
+    assert!(rt.find("book-alice").is_some());
+    assert!(rt.find("book-pride").is_some());
+    let (x, y) = rt.find("book-alice").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert_eq!(rt.state.book.as_ref().map(|b| b.id.as_str()), Some("alice"));
+    rt.state.go_home();
+    assert!(rt.state.book.is_none());
+    assert_eq!(rt.state.library.len(), 2);
+}

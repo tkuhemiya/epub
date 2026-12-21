@@ -15,6 +15,7 @@
 mod images;
 mod load;
 mod log;
+mod meta;
 mod sha256;
 
 use std::fs;
@@ -24,6 +25,7 @@ use std::path::{Path, PathBuf};
 pub use images::image_size;
 pub use load::{LoadedBook, load};
 pub use log::LoggedPage;
+pub use meta::BookMeta;
 pub use sha256::sha256_hex;
 
 /// A saved reading position: chapter (spine index), block and byte in that chapter.
@@ -143,7 +145,7 @@ impl Library {
     }
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::other("no parent directory"))?;

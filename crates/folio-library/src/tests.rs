@@ -139,3 +139,35 @@ fn the_last_opened_book_is_remembered_while_it_exists() {
     assert_eq!(lib.last(), None);
     std::fs::remove_dir_all(lib.root()).unwrap();
 }
+
+// DoD L8: cached book metadata lists most recently opened books and tracks percent.
+#[test]
+fn meta_round_trips_and_entries_sort_by_recent() {
+    let lib = temp_library("meta");
+    let a = lib.add(b"book-a").unwrap();
+    let b = lib.add(b"book-b").unwrap();
+    lib.save_meta(&crate::BookMeta {
+        id: a.clone(),
+        title: "Alpha\nLine".into(),
+        author: "Author One".into(),
+        opened_at: 100,
+        percent: 15,
+    })
+    .unwrap();
+    lib.save_meta(&crate::BookMeta {
+        id: b.clone(),
+        title: "Beta".into(),
+        author: "Author Two".into(),
+        opened_at: 200,
+        percent: 0,
+    })
+    .unwrap();
+    lib.save_percent(&a, 42).unwrap();
+    let entries = lib.entries();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].id, b);
+    assert_eq!(entries[1].id, a);
+    assert_eq!(entries[1].title, "Alpha Line");
+    assert_eq!(entries[1].percent, 42);
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}

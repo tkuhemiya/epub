@@ -10,8 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use folio_core::{Face, History, PageRead, ThemeMode, Typography, local_day};
 use folio_doc::{Position, Styling};
 use folio_epub::Epub;
-use folio_library::{Library, LoggedPage, SavedSpot, sha256_hex};
-use folio_ui::{Book, Resources, Shelf, Spot, State};
+use folio_library::{BookMeta, Library, LoggedPage, SavedSpot, sha256_hex};
+use folio_ui::{Book, LibraryBook, Resources, Shelf, Spot, State};
 
 /// Copied from a `content://` URI by `FolioActivity` (DoD L7).
 const INCOMING: &str = "incoming.epub";
@@ -127,6 +127,31 @@ impl Shelf for LibraryShelf {
             },
         ))
     }
+
+    fn library_books(&self) -> Vec<LibraryBook> {
+        self.library
+            .entries()
+            .into_iter()
+            .map(|m| LibraryBook {
+                id: m.id,
+                title: m.title,
+                author: m.author,
+                percent: m.percent,
+            })
+            .collect()
+    }
+
+    fn load_book(&self, id: &str) -> Option<Book> {
+        let bytes = std::fs::read(self.library.book_path(id)).ok()?;
+        let (book, author) = build_book(Some(&self.library), bytes).ok()?;
+        record_open(&self.library, &book, &author);
+        self.book_opened(&book.id);
+        Some(book)
+    }
+
+    fn save_progress(&self, book: &str, percent: u8) {
+        let _saved = self.library.save_percent(book, percent);
+    }
 }
 
 /// Opens a book from a local path. `library` is None for scenes and snapshots, which must not
@@ -148,6 +173,22 @@ pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Resul
 /// # Errors
 /// When the bytes aren't a readable EPUB, or the library copy can't be written.
 pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> Result<(), String> {
+    let (book, author) = build_book(library, bytes)?;
+    if let Some(shelf) = &s.shelf {
+        shelf.book_opened(&book.id);
+    }
+    if let Some(lib) = library {
+        record_open(lib, &book, &author);
+    }
+    s.book = Some(book);
+    s.menu = false;
+    s.activity = None;
+    s.opened = None;
+    s.open_error = None;
+    Ok(())
+}
+
+fn build_book(library: Option<&Library>, bytes: Vec<u8>) -> Result<(Book, String), String> {
     let id = match library {
         Some(lib) => lib.add(&bytes).map_err(|_| UNREADABLE.to_owned())?,
         None => sha256_hex(&bytes),
@@ -159,6 +200,7 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
         .into_iter()
         .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
         .collect();
+    let author = loaded.authors.join(", ");
     let mut book = Book::new(id, loaded.title, loaded.chapters, images);
     let container = RefCell::new(container);
     book.resources = Some(Resources(Rc::new(move |path: &str| {
@@ -174,19 +216,19 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
             },
         };
     }
-    if let Some(shelf) = &s.shelf {
-        shelf.book_opened(&book.id);
-    }
-    if let Some(lib) = library {
-        // Not reopening it next time is the only cost of a failed write.
-        let _remembered = lib.set_last(&book.id);
-    }
-    s.book = Some(book);
-    s.menu = false;
-    s.activity = None;
-    s.opened = None;
-    s.open_error = None;
-    Ok(())
+    Ok((book, author))
+}
+
+fn record_open(lib: &Library, book: &Book, author: &str) {
+    let _meta = lib.save_meta(&BookMeta {
+        id: book.id.clone(),
+        title: book.title.clone(),
+        author: author.to_owned(),
+        opened_at: now_secs(),
+        percent: book.progress_percent(),
+    });
+    // Not reopening it next time is the only cost of a failed write.
+    let _remembered = lib.set_last(&book.id);
 }
 
 /// A URL Android or the desktop handed us, as a local path when it is one.
