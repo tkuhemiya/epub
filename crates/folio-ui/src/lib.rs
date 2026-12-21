@@ -117,7 +117,9 @@ impl State {
         };
         let (w, h) = (settings.geometry.width, settings.geometry.height);
         let centre = x > w * 0.3 && x < w * 0.7 && y > h * 0.3 && y < h * 0.7;
-        if centre {
+        // The strip under the text, where the progress bar is, opens the menu too.
+        let progress = y > h - settings.geometry.inset_bottom;
+        if centre || progress {
             self.menu = true;
             return;
         }

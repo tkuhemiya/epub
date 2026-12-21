@@ -9,6 +9,7 @@
 //! - `books/<id>.epub`: the private copy.
 //! - `positions/<id>`: `chapter block byte`, replaced atomically on every page turn.
 //! - `reading-log`: one line per page read (R1), appended.
+//! - `last`: the id of the book opened most recently, so the app reopens it.
 
 mod images;
 mod load;
@@ -89,6 +90,22 @@ impl Library {
     pub fn save_spot(&self, id: &str, spot: SavedSpot) -> io::Result<()> {
         let line = format!("{} {} {}\n", spot.chapter, spot.block, spot.byte);
         write_atomic(&self.root.join("positions").join(id), line.as_bytes())
+    }
+
+    /// Remembers `id` as the book to reopen when the app starts.
+    ///
+    /// # Errors
+    /// When the record can't be written.
+    pub fn set_last(&self, id: &str) -> io::Result<()> {
+        write_atomic(&self.root.join("last"), id.as_bytes())
+    }
+
+    /// The book opened most recently, if it is still in the library.
+    #[must_use]
+    pub fn last(&self) -> Option<String> {
+        let id = fs::read_to_string(self.root.join("last")).ok()?;
+        let id = id.trim();
+        (!id.is_empty() && self.book_path(id).exists()).then(|| id.to_owned())
     }
 
     /// The saved position in book `id`, if any.

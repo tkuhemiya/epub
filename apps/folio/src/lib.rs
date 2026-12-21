@@ -27,16 +27,14 @@ pub fn spec() -> AppSpec<State> {
             ("light", |s| s.theme = ThemeMode::Light),
             ("dark", |s| s.theme = ThemeMode::Dark),
             ("sepia", |s| s.theme = ThemeMode::Sepia),
-            ("oled", |s| s.theme = ThemeMode::OledBlack),
+            ("night", |s| s.theme = ThemeMode::Night),
             ("opened", |s| {
                 s.open_url("content://media/external/file/42/book.epub");
             }),
             ("reading-light", |s| reading_scene(s, ThemeMode::Light, 0)),
             ("reading-dark", |s| reading_scene(s, ThemeMode::Dark, 0)),
             ("reading-sepia", |s| reading_scene(s, ThemeMode::Sepia, 0)),
-            ("reading-oled", |s| {
-                reading_scene(s, ThemeMode::OledBlack, 0);
-            }),
+            ("reading-night", |s| reading_scene(s, ThemeMode::Night, 0)),
             ("reading-page2", |s| reading_scene(s, ThemeMode::Light, 1)),
             ("reading-images", |s| {
                 // An illustrated Gutenberg edition: a plate, its caption, then text.
@@ -51,6 +49,7 @@ pub fn spec() -> AppSpec<State> {
             }),
             ("activity", |s| activity_scene(s, ThemeMode::Light)),
             ("activity-dark", |s| activity_scene(s, ThemeMode::Dark)),
+            ("activity-night", |s| activity_scene(s, ThemeMode::Night)),
             ("face-literata", |s| face_scene(s, Face::Literata)),
             ("face-source-serif", |s| face_scene(s, Face::SourceSerif)),
             ("face-garamond", |s| face_scene(s, Face::Garamond)),
@@ -82,6 +81,13 @@ fn init() -> State {
         .cloned();
     if let Some(path) = arg.or_else(|| std::env::var("FOLIO_OPEN").ok()) {
         let _shown_on_home = open_or_note(&mut s, &path);
+    } else if !rune::is_headless()
+        && let Some(lib) = &library
+        && let Some(id) = lib.last()
+    {
+        // Opening the app goes straight back into the last book, at its saved page. Snapshots
+        // and scripted runs skip this so they never show the user's own library.
+        let _home_instead = open_path(&mut s, Some(lib), &lib.book_path(&id));
     }
     s
 }

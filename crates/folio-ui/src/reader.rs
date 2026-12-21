@@ -187,7 +187,7 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         ("theme-light", "Light", ThemeMode::Light),
         ("theme-sepia", "Sepia", ThemeMode::Sepia),
         ("theme-dark", "Dark", ThemeMode::Dark),
-        ("theme-oled", "Black", ThemeMode::OledBlack),
+        ("theme-night", "Night", ThemeMode::Night),
     ] {
         let label = text(label).font(CAPTION).color(ink);
         themes = themes.child(

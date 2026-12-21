@@ -113,3 +113,18 @@ fn the_reading_log_keeps_pages_in_order_and_skips_a_torn_line() {
     );
     std::fs::remove_dir_all(lib.root()).unwrap();
 }
+
+// The app reopens the last book on start; a book no longer in the library isn't offered.
+#[test]
+fn the_last_opened_book_is_remembered_while_it_exists() {
+    let lib = temp_library("last");
+    assert_eq!(lib.last(), None);
+    let a = lib.add(b"first book").unwrap();
+    let b = lib.add(b"second book").unwrap();
+    lib.set_last(&a).unwrap();
+    lib.set_last(&b).unwrap();
+    assert_eq!(lib.last(), Some(b.clone()));
+    std::fs::remove_file(lib.book_path(&b)).unwrap();
+    assert_eq!(lib.last(), None);
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}

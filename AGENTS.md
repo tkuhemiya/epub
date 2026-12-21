@@ -10,14 +10,14 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `cargo xtask fence` | Crate boundaries, 600-line file limit, debt ledger, agent hook policy, lint canary. |
 | `cargo xtask debt` | Regenerates `debt.md` after adding or removing an `#[expect]`. |
 | `cargo run -p folio` | Desktop dev window at S24 FE size. |
-| `cargo run -p folio -- --snap out.png --scene dark` | Headless render to PNG. Scenes: `light`, `dark`, `sepia`, `oled`, `opened` (with no scene, the theme follows the system). |
+| `cargo run -p folio -- --snap out.png --scene dark` | Headless render to PNG. Scenes: `light`, `sepia`, `dark`, `night`, `opened` (with no scene, the theme follows the system). |
 | `rune dev` | Hot-patching dev loop (edits in `crates/folio-ui` patch live). |
 | `cargo run -p folio-cli -- inspect book.epub` | What the EPUB reader sees in a book. |
 | `cargo run -p folio-cli -- dump book.epub 3` | The document model of spine item 3. |
 | `scripts/fetch-corpus.sh` | Downloads the test corpus (`scripts/corpus.txt`) into `corpus/`. |
 | `cargo run --release -p folio-cli -- corpus corpus` | Parses every chapter of every corpus book (DoD L1). |
 | `cargo run --release -p folio-cli -- paginate corpus [face]` | Paginates the corpus with Rune's text engine and checks the page invariants (N1, N3). `face` is a face id (`literata`, `source-serif`, `garamond`, `source-sans`, `inter`, `atkinson`); the default is Literata. |
-| `cargo run -p folio -- book.epub` | Desktop window reading a book (added to the library). Scenes `reading-light`, `reading-dark`, `reading-sepia`, `reading-oled`, `reading-page2`, `reading-menu`, `reading-images`, `reading-cover` and `face-<id>` (one per bundled face) need the corpus; `activity` and `activity-dark` show the reading chart over a seeded year. |
+| `cargo run -p folio -- book.epub` | Desktop window reading a book (added to the library). Scenes `reading-light`, `reading-sepia`, `reading-dark`, `reading-night`, `reading-page2`, `reading-menu`, `reading-images`, `reading-cover` and `face-<id>` (one per bundled face) need the corpus; `activity` and `activity-dark` show the reading chart over a seeded year. |
 | `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
 | `rune android build -p folio --abi arm64-v8a` | Signed debug APK (use `--abi x86_64` for emulator). |
 | `bash scripts/setup-cloud-env.sh` | One-shot Android/toolchain setup (Ubuntu; idempotent). Cloud agents run this via `baseInstall`. |
