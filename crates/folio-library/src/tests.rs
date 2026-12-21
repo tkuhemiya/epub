@@ -76,3 +76,40 @@ fn image_sizes_come_from_headers() {
     assert_eq!(image_size(&jpeg), Some((200, 300)));
     assert_eq!(image_size(b"nope"), None);
 }
+
+// DoD R1: every page read is kept, in order, and a torn last line from a crash is skipped.
+#[test]
+fn the_reading_log_keeps_pages_in_order_and_skips_a_torn_line() {
+    use crate::LoggedPage;
+    use std::io::Write as _;
+    let lib = temp_library("log");
+    let page = |at: i64, title: &str| LoggedPage {
+        at,
+        offset: 19_800,
+        dwell_secs: 42,
+        words: 260,
+        book: "abc123".into(),
+        title: title.into(),
+    };
+    lib.log_page(&page(
+        1_700_000_000,
+        "Frankenstein; or, The Modern Prometheus",
+    ))
+    .unwrap();
+    lib.log_page(&page(1_700_000_042, "Two\nLines")).unwrap();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(lib.root().join("reading-log"))
+        .unwrap()
+        .write_all(b"1700000099 19800 42 260 abc")
+        .unwrap();
+    let log = lib.reading_log();
+    assert_eq!(
+        log,
+        [
+            page(1_700_000_000, "Frankenstein; or, The Modern Prometheus"),
+            page(1_700_000_042, "Two Lines")
+        ]
+    );
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}

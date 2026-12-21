@@ -8,9 +8,11 @@
 //!
 //! - `books/<id>.epub`: the private copy.
 //! - `positions/<id>`: `chapter block byte`, replaced atomically on every page turn.
+//! - `reading-log`: one line per page read (R1), appended.
 
 mod images;
 mod load;
+mod log;
 mod sha256;
 
 use std::fs;
@@ -19,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 pub use images::image_size;
 pub use load::{LoadedBook, load};
+pub use log::LoggedPage;
 pub use sha256::sha256_hex;
 
 /// A saved reading position: chapter (spine index), block and byte in that chapter.

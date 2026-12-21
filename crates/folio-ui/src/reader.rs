@@ -175,7 +175,7 @@ fn chip(key: String, label: El, selected: bool, ink: Color) -> El {
 }
 
 fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32) -> El {
-    let height = 222.0;
+    let height = 270.0;
     let percent = (book.progress() * 100.0).round();
     let chapter = format!(
         "Chapter {} of {} · {percent}%",
@@ -240,4 +240,15 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         .child(text(chapter).font(CAPTION).color(ink.alpha(0.6)))
         .child(themes)
         .child(faces)
+        .child(
+            row().child(
+                chip(
+                    "open-activity".to_owned(),
+                    text("Reading activity").font(CAPTION).color(ink),
+                    false,
+                    ink,
+                )
+                .on_press(|s: &mut State| s.open_activity()),
+            ),
+        )
 }
