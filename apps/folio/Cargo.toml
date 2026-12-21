@@ -19,6 +19,7 @@ hot = ["rune/hot"]
 [dependencies]
 folio-core.workspace = true
 folio-doc.workspace = true
+folio-epub.workspace = true
 folio-library.workspace = true
 folio-ui.workspace = true
 rune.workspace = true

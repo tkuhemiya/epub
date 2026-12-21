@@ -300,8 +300,12 @@ impl<'s> Builder<'s> {
             .para
             .as_ref()
             .is_none_or(|p| p.text.is_empty() || p.text.ends_with([' ', '\n']));
+        let block_start = self.para.as_ref().is_none_or(|p| p.text.is_empty());
         let text = if c.white_space != WhiteSpace::Pre && at_start {
             text.trim_start().to_owned()
+        } else if block_start {
+            // As in HTML, a newline straight after <pre> isn't content.
+            text.strip_prefix('\n').map_or(text.clone(), str::to_owned)
         } else {
             text
         };

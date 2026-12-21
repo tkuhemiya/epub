@@ -16,6 +16,20 @@ pub struct Spot {
     pub pos: Position,
 }
 
+/// Reads a resource (an image) from the book by its path. The app supplies it, so the UI never
+/// touches files itself.
+/// The loader inside [`Resources`].
+pub type LoadResource = dyn Fn(&str) -> Option<Vec<u8>>;
+
+#[derive(Clone)]
+pub struct Resources(pub Rc<LoadResource>);
+
+impl std::fmt::Debug for Resources {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Resources")
+    }
+}
+
 /// A book, parsed and ready to lay out. The app builds it; the UI never reads files.
 #[derive(Debug)]
 pub struct Book {
@@ -32,6 +46,9 @@ pub struct Book {
     chars_before: Vec<usize>,
     total_chars: usize,
     layouts: RefCell<Layouts>,
+    /// Where image bytes come from, when the app provides them.
+    pub resources: Option<Resources>,
+    decoded: RefCell<HashMap<String, rune::image::Image>>,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +85,8 @@ impl Book {
             chars_before,
             total_chars: total,
             layouts: RefCell::default(),
+            resources: None,
+            decoded: RefCell::default(),
         }
     }
 
@@ -88,6 +107,29 @@ impl Book {
         }));
         cache.chapters.insert(chapter, Rc::clone(&layout));
         Some(layout)
+    }
+
+    /// An image of the book, decoded once through Rune's cache (decoding runs off the UI thread;
+    /// a pending image draws nothing and wakes the app when ready).
+    pub fn image(&self, path: &str, cache: &rune::ImageCache) -> Option<rune::image::Image> {
+        if let Some(img) = self.decoded.borrow().get(path) {
+            return Some(img.clone());
+        }
+        let bytes = (self.resources.as_ref()?.0)(path)?;
+        let img = cache.load(bytes);
+        self.decoded
+            .borrow_mut()
+            .insert(path.to_owned(), img.clone());
+        Some(img)
+    }
+
+    /// True when every image asked for so far has decoded (or failed). Headless snapshots wait
+    /// on this.
+    pub fn images_ready(&self) -> bool {
+        self.decoded
+            .borrow()
+            .values()
+            .all(|i| i.is_ready() || i.error().is_some())
     }
 
     /// The settings of the last layout drawn, which page turns reuse.

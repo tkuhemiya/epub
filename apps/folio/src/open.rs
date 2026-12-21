@@ -1,11 +1,15 @@
 //! Opening books: into the library (DoD L7b), parsed, at the saved position (N4).
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use folio_doc::{Position, Styling};
+use folio_epub::Epub;
 use folio_library::{Library, SavedSpot, sha256_hex};
-use folio_ui::{Book, Shelf, Spot, State};
+use folio_ui::{Book, Resources, Shelf, Spot, State};
 
 /// Android-style application id, which names the data directory on desktop.
 const APP_ID: &str = "dev.folio.reader";
@@ -51,6 +55,7 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
         Some(lib) => lib.add(&bytes).map_err(|e| e.to_string())?,
         None => sha256_hex(&bytes),
     };
+    let container = Epub::open(Cursor::new(bytes.clone())).map_err(|e| e.to_string())?;
     let loaded = folio_library::load(bytes, Styling::Publisher)?;
     let images: HashMap<String, (f32, f32)> = loaded
         .images
@@ -58,6 +63,10 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
         .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
         .collect();
     let mut book = Book::new(id, loaded.title, loaded.chapters, images);
+    let container = RefCell::new(container);
+    book.resources = Some(Resources(Rc::new(move |path: &str| {
+        container.borrow_mut().resource(path).ok()
+    })));
     if let Some(saved) = library.and_then(|l| l.spot(&book.id)) {
         let last = book.chapters.len().saturating_sub(1);
         book.at = Spot {

@@ -145,3 +145,10 @@ fn html_entities_are_repaired() {
     let ch = parse(&page("<p>a&nbsp;b &mdash; c&amp;d</p>"), "");
     assert_eq!(ch.blocks[0].text(), Some("a\u{a0}b — c&d"));
 }
+
+#[test]
+fn preformatted_text_keeps_its_lines_but_not_the_leading_newline() {
+    let ch = parse(&page("<pre>\n  one\n    two</pre>"), "");
+    assert_eq!(ch.blocks[0].text(), Some("  one\n    two"));
+    assert_eq!(ch.blocks[0].style.role, BlockRole::Pre);
+}

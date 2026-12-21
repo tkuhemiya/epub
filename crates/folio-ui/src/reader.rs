@@ -34,11 +34,20 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
         let page = layout.page_of(book.at.pos);
         if let Some(page) = layout.pages.get(page) {
+            // A page holding a single image (a cover, a plate) shows it centred.
+            let lone_image = matches!(page.items.as_slice(), [item] if matches!(item.kind, ItemKind::Image { .. }));
+            let drop = if lone_image {
+                page.items.first().map_or(0.0, |i| {
+                    ((settings.column_height() - i.height) / 2.0).max(0.0)
+                })
+            } else {
+                0.0
+            };
             for (i, item) in page.items.iter().enumerate() {
-                if let Some(e) = item_view(&layout, item, ink) {
+                if let Some(e) = item_view(s, book, &layout, item, ink) {
                     root = root.child(
                         e.key(format!("item-{i}"))
-                            .absolute(left + item.x, column_top + item.y),
+                            .absolute(left + item.x, column_top + drop + item.y),
                     );
                 }
             }
@@ -77,7 +86,7 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     root
 }
 
-fn item_view(layout: &Layout, item: &Item, ink: Color) -> Option<El> {
+fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -> Option<El> {
     match &item.kind {
         ItemKind::Text { .. } => {
             let (paragraph, content, spans) = layout.fragment(item)?;
@@ -97,6 +106,16 @@ fn item_view(layout: &Layout, item: &Item, ink: Color) -> Option<El> {
                 e = e.span_baseline_offset(range, shift);
             }
             Some(e)
+        }
+        ItemKind::Image { path, .. }
+            if let Some(img) = s.images.as_ref().and_then(|c| book.image(path, &c.0)) =>
+        {
+            Some(
+                el().size(item.width, item.height)
+                    .radius(2.0)
+                    .clip_rounded(2.0)
+                    .pixels(img.pixels()),
+            )
         }
         ItemKind::Image { alt, .. } => Some(
             col()

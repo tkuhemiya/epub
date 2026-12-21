@@ -12,7 +12,7 @@ use folio_core::{ThemeMode, Typography};
 use folio_layout::{Geometry, Settings};
 use rune::{Cx, El};
 
-pub use book::{Book, Spot, Turn};
+pub use book::{Book, Resources, Spot, Turn};
 pub use measure::RuneMeasure;
 
 /// Where reading positions go. The app implements it over its library; the UI only calls it.
@@ -38,6 +38,22 @@ pub struct State {
     /// The reading menu, opened by a centre tap.
     pub menu: bool,
     pub shelf: Option<Rc<dyn Shelf>>,
+    /// Rune's image cache, created in `setup` with the app's waker.
+    pub images: Option<Images>,
+}
+
+/// Rune's image cache, wrapped so `State` can stay `Debug`.
+pub struct Images(pub rune::ImageCache);
+
+impl std::fmt::Debug for Images {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Images")
+    }
+}
+
+/// `AppSpec::setup`: creates the image cache.
+pub fn setup(s: &mut State, waker: rune::Waker) {
+    s.images = Some(Images(rune::ImageCache::new(waker)));
 }
 
 impl State {

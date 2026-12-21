@@ -4,6 +4,7 @@ mod open;
 
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use folio_core::ThemeMode;
 use folio_doc::Position;
@@ -37,11 +38,19 @@ pub fn spec() -> AppSpec<State> {
                 reading_scene(s, ThemeMode::OledBlack, 0);
             }),
             ("reading-page2", |s| reading_scene(s, ThemeMode::Light, 1)),
+            ("reading-images", |s| {
+                // An illustrated Gutenberg edition: a plate, its caption, then text.
+                book_scene(s, "corpus/pg-pride-and-prejudice.epub", 2);
+            }),
+            ("reading-cover", |s| {
+                book_scene(s, "corpus/pg-alice.epub", 0);
+            }),
             ("reading-menu", |s| {
                 reading_scene(s, ThemeMode::Light, 0);
                 s.menu = true;
             }),
         ],
+        setup: Some(folio_ui::setup),
         ..AppSpec::new("Folio", S24_FE, init, folio_ui::view)
     }
 }
@@ -88,6 +97,18 @@ fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
     }
 }
 
+fn book_scene(s: &mut State, path: &str, chapter: usize) {
+    s.theme = ThemeMode::Light;
+    if open_path(s, None, Path::new(path)).is_ok()
+        && let Some(book) = &mut s.book
+    {
+        book.at = Spot {
+            chapter: chapter.min(book.chapters.len().saturating_sub(1)),
+            pos: Position::default(),
+        };
+    }
+}
+
 /// Opens a local book, or remembers the URL so the home screen can say what was asked for.
 fn open_or_note(s: &mut State, url: &str) -> bool {
     if let Some(path) = local_path(url) {
@@ -102,6 +123,9 @@ fn open_or_note(s: &mut State, url: &str) -> bool {
 
 pub fn start() {
     App::new(spec())
+        .settle_ready(Duration::from_secs(5), |s: &State| {
+            s.book.as_ref().is_none_or(folio_ui::Book::images_ready)
+        })
         .on_open_url(|s, url, _| {
             let _shown_on_home = open_or_note(s, url);
         })

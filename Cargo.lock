@@ -81,6 +81,7 @@ version = "0.1.0"
 dependencies = [
  "folio-core",
  "folio-doc",
+ "folio-epub",
  "folio-library",
  "folio-ui",
  "rune",
