@@ -73,8 +73,8 @@ Reference code (`~/code/OSS/`):
 
 | ID | Pri | Requirement | Acceptance check | Ev |
 |---|---|---|---|---|
-| V1 | MUST | **Light and dark modes, both first-class**. Theme follows the system by default, with manual Light / Dark override. Light: ≈#1A1A1A on off-white ≈#F7F5F0. Dark: off-white text on dark grey ≈#121212–#1E1E1E. | Switch system theme; the app follows instantly without losing position. | S / pref |
-| V2 | MUST | Additional themes: **Sepia** and opt-in **OLED Black**. Custom themes allowed. | OLED Black shows no visible smearing on page turn at minimum brightness (slow-motion video). | W |
+| V1 | MUST | **Light and dark modes, both first-class**. Theme follows the system by default, with manual Light / Dark override. Light: ≈#1A1A1A on off-white ≈#F7F5F0. Dark: soft off-white ≈#D9D4CC on true black (owner's call, 2026-12-21: one dark theme, the pitch-black one). | Switch system theme; the app follows instantly without losing position. | S / pref |
+| V2 | MUST | Additional themes: **Sepia** and **Night** (warm brownish text ≈#C8B296 on true black, for low blue at night). Custom themes allowed. | Dark and Night show no visible smearing on page turn at minimum brightness (slow-motion video). | W |
 | V3 | MUST | Every built-in theme has body-text contrast **≥ 7:1**; custom themes warn below 4.5:1. | Automated contrast check on each theme. | std |
 | V4 | MUST | In dark mode, text defaults to one size step larger and slightly heavier weight (light text on dark looks thinner and blooms). | Inspect. | M |
 | V5 | MUST | **Blue-light filter**: a warmth slider (off → ≈2700 K) that applies to the page and the app's UI, with a quick toggle in the reading menu. Settings mention that Samsung's own Eye Comfort Shield stacks on top, so with both on, pages will look warmer than either one alone. | Measure the page's white point at each slider end; blue channel drops as warmth rises. | pref / W |

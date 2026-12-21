@@ -127,14 +127,14 @@ pub fn view(s: &State, a: &Activity, cx: &mut Cx<State>) -> El {
         .pl(left + SIDE)
         .pr(right + SIDE)
         .gap(22.0)
-        .child(header(ink))
+        .child(header(ink, s.book.is_some()))
         .child(stats(a, inner, ink, muted))
         .child(grid(a, step, ink, muted))
         .child(legend(ink, muted))
         .child(detail(a, inner, ink, muted))
 }
 
-fn header(ink: Color) -> El {
+fn header(ink: Color, reading: bool) -> El {
     row()
         .w_full()
         .center_y()
@@ -148,7 +148,11 @@ fn header(ink: Color) -> El {
                 .center()
                 .radius(19.0)
                 .fill(ink.alpha(0.08))
-                .child(text("Done").font(CAPTION).color(ink))
+                .child(
+                    text(if reading { "Back to reading" } else { "Back" })
+                        .font(CAPTION)
+                        .color(ink),
+                )
                 .on_press(|s: &mut State| s.activity = None),
         )
 }
@@ -317,7 +321,7 @@ fn legend(ink: Color, muted: Color) -> El {
 fn detail(a: &Activity, inner: f32, ink: Color, muted: Color) -> El {
     let line = a.detail();
     let (date, rest) = line.split_once(" · ").unwrap_or((line.as_str(), ""));
-    let mut c = col().key("day-detail").w(inner).gap(4.0).child(
+    let mut c = col().key("day-detail").w(inner).gap(10.0).child(
         text(date.to_owned())
             .font(TextStyle::new(BODY.size, 600.0))
             .color(ink),

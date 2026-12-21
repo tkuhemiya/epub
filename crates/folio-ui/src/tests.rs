@@ -35,7 +35,7 @@ fn every_theme_renders() {
         ThemeMode::Light,
         ThemeMode::Dark,
         ThemeMode::Sepia,
-        ThemeMode::OledBlack,
+        ThemeMode::Night,
     ] {
         let rt = runtime(
             State {

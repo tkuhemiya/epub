@@ -82,7 +82,7 @@ fn a_page_of_text_and_the_progress_bar_render_in_every_theme() {
         ThemeMode::Light,
         ThemeMode::Dark,
         ThemeMode::Sepia,
-        ThemeMode::OledBlack,
+        ThemeMode::Night,
     ] {
         let rt = reader(theme);
         assert!(rt.find("item-0").is_some(), "{theme:?}: no text");
@@ -229,4 +229,18 @@ fn a_turn_swaps_whole_pages_within_150_ms() {
 /// Whether a keyed node is still in the tree, leaving ones included (`find` skips those).
 fn mounted(rt: &Runtime<State>, key: &str) -> bool {
     rt.tree.nodes.iter().any(|n| n.key.as_deref() == Some(key))
+}
+
+#[test]
+fn tapping_the_progress_bar_opens_the_menu() {
+    // DoD N5, I1: the bar at the bottom leads to the menu, never turns the page.
+    let mut rt = reader(ThemeMode::Light);
+    let start = at(&rt);
+    let (x, y) = rt.find("progress-track").unwrap();
+    tap(&mut rt, x, y);
+    assert!(
+        rt.state.menu,
+        "tapping the progress bar should open the menu"
+    );
+    assert_eq!(at(&rt), start);
 }

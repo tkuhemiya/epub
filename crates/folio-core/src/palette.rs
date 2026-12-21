@@ -43,14 +43,14 @@ impl Palette {
         text: Rgb(0x3A, 0x2E, 0x22),
         page: Rgb(0xF2, 0xE8, 0xD5),
     };
-    /// Off-white on dark grey: avoids OLED smear and halation.
+    /// Soft off-white on true black: the OLED panel is off behind the page.
     pub const DARK: Self = Self {
-        text: Rgb(0xE6, 0xE1, 0xD8),
-        page: Rgb(0x1A, 0x1A, 0x1A),
-    };
-    /// Opt-in true black for OLED panels.
-    pub const OLED_BLACK: Self = Self {
         text: Rgb(0xD9, 0xD4, 0xCC),
+        page: Rgb(0x00, 0x00, 0x00),
+    };
+    /// Warm brownish text on true black, for reading at night: less blue, still 7:1.
+    pub const NIGHT: Self = Self {
+        text: Rgb(0xC8, 0xB2, 0x96),
         page: Rgb(0x00, 0x00, 0x00),
     };
 
@@ -65,9 +65,9 @@ pub enum ThemeMode {
     #[default]
     System,
     Light,
-    Dark,
     Sepia,
-    OledBlack,
+    Dark,
+    Night,
 }
 
 impl ThemeMode {
@@ -75,9 +75,9 @@ impl ThemeMode {
         match self {
             Self::System if system_dark => Palette::DARK,
             Self::System | Self::Light => Palette::LIGHT,
-            Self::Dark => Palette::DARK,
             Self::Sepia => Palette::SEPIA,
-            Self::OledBlack => Palette::OLED_BLACK,
+            Self::Dark => Palette::DARK,
+            Self::Night => Palette::NIGHT,
         }
     }
 }
@@ -100,7 +100,7 @@ mod tests {
             ("light", Palette::LIGHT),
             ("sepia", Palette::SEPIA),
             ("dark", Palette::DARK),
-            ("oled", Palette::OLED_BLACK),
+            ("night", Palette::NIGHT),
         ] {
             assert!(
                 p.contrast() >= 7.0,
