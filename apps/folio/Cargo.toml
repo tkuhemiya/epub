@@ -24,5 +24,9 @@ folio-library.workspace = true
 folio-ui.workspace = true
 rune.workspace = true
 
+[dev-dependencies]
+folio-layout = { path = "../../crates/folio-layout" }
+tempfile = "=3.24.0"
+
 [lints]
 workspace = true

@@ -11,7 +11,7 @@ use folio_doc::Position;
 use folio_ui::{Spot, State};
 use rune::{App, AppSpec};
 
-pub use open::{library, local_path, open_bytes, open_path};
+pub use open::{LibraryShelf, library, local_path, open_bytes, open_path};
 
 /// Logical size of a Galaxy S24 FE screen in dp, used for the desktop window and snapshots.
 pub const S24_FE: (f32, f32) = (412.0, 892.0);
@@ -120,6 +120,9 @@ fn open_or_note(s: &mut State, url: &str) -> bool {
         false
     }
 }
+
+#[cfg(test)]
+mod reader_e2e;
 
 pub fn start() {
     App::new(spec())
