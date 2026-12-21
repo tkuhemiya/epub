@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 folio-core.workspace = true
+folio-doc.workspace = true
+folio-layout.workspace = true
 rune.workspace = true
 
 [lints]

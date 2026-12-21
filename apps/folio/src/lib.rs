@@ -1,11 +1,24 @@
 //! Wires folio-ui into a Rune app. Android loads this as `libfolio.so`; `main.rs` runs it on desktop.
 
+mod open;
+
+use std::path::Path;
+use std::rc::Rc;
+
 use folio_core::ThemeMode;
-use folio_ui::State;
+use folio_doc::Position;
+use folio_ui::{Spot, State};
 use rune::{App, AppSpec};
+
+pub use open::{library, local_path, open_bytes, open_path};
 
 /// Logical size of a Galaxy S24 FE screen in dp, used for the desktop window and snapshots.
 pub const S24_FE: (f32, f32) = (412.0, 892.0);
+
+/// The book reading scenes open: `FOLIO_BOOK`, or a corpus book when run from the repo.
+const SCENE_BOOK: &str = "corpus/se-frankenstein.epub";
+/// "Letter I" in the Standard Ebooks Frankenstein: a heading, then body text.
+const SCENE_CHAPTER: usize = 7;
 
 pub fn spec() -> AppSpec<State> {
     AppSpec {
@@ -17,15 +30,80 @@ pub fn spec() -> AppSpec<State> {
             ("opened", |s| {
                 s.open_url("content://media/external/file/42/book.epub");
             }),
+            ("reading-light", |s| reading_scene(s, ThemeMode::Light, 0)),
+            ("reading-dark", |s| reading_scene(s, ThemeMode::Dark, 0)),
+            ("reading-sepia", |s| reading_scene(s, ThemeMode::Sepia, 0)),
+            ("reading-oled", |s| {
+                reading_scene(s, ThemeMode::OledBlack, 0);
+            }),
+            ("reading-page2", |s| reading_scene(s, ThemeMode::Light, 1)),
+            ("reading-menu", |s| {
+                reading_scene(s, ThemeMode::Light, 0);
+                s.menu = true;
+            }),
         ],
-        ..AppSpec::new("Folio", S24_FE, State::default, folio_ui::view)
+        ..AppSpec::new("Folio", S24_FE, init, folio_ui::view)
+    }
+}
+
+/// Startup: attach the library, and open a book given on the command line (desktop).
+fn init() -> State {
+    let mut s = State::default();
+    let library = library();
+    if let Some(lib) = &library {
+        s.shelf = Some(Rc::new(open::LibraryShelf(lib.clone())));
+    }
+    let arg = rune::extra_args()
+        .iter()
+        .find(|a| {
+            Path::new(a)
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("epub"))
+        })
+        .cloned();
+    if let Some(path) = arg.or_else(|| std::env::var("FOLIO_OPEN").ok()) {
+        let _shown_on_home = open_or_note(&mut s, &path);
+    }
+    s
+}
+
+fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
+    s.theme = theme;
+    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0);
+    let path = std::env::var("FOLIO_BOOK").unwrap_or_else(|_| SCENE_BOOK.to_owned());
+    if open_path(s, None, Path::new(&path)).is_ok()
+        && let Some(book) = &mut s.book
+    {
+        let chapter = SCENE_CHAPTER.min(book.chapters.len().saturating_sub(1));
+        book.at = Spot {
+            chapter,
+            pos: Position::default(),
+        };
+        if turns > 0 {
+            let start = book
+                .layout(chapter, &settings)
+                .and_then(|l| l.pages.get(turns).map(|p| p.start));
+            book.at.pos = start.unwrap_or_default();
+        }
+    }
+}
+
+/// Opens a local book, or remembers the URL so the home screen can say what was asked for.
+fn open_or_note(s: &mut State, url: &str) -> bool {
+    if let Some(path) = local_path(url) {
+        let library = library();
+        open_path(s, library.as_ref(), &path).is_ok()
+    } else {
+        // content:// needs the Android document bridge (with the environment setup).
+        s.open_url(url);
+        false
     }
 }
 
 pub fn start() {
     App::new(spec())
         .on_open_url(|s, url, _| {
-            s.open_url(url);
+            let _shown_on_home = open_or_note(s, url);
         })
         .run();
 }

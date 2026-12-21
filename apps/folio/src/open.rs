@@ -1,0 +1,86 @@
+//! Opening books: into the library (DoD L7b), parsed, at the saved position (N4).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use folio_doc::{Position, Styling};
+use folio_library::{Library, SavedSpot, sha256_hex};
+use folio_ui::{Book, Shelf, Spot, State};
+
+/// Android-style application id, which names the data directory on desktop.
+const APP_ID: &str = "dev.folio.reader";
+
+/// The library in the app's data directory.
+pub fn library() -> Option<Library> {
+    rune::dirs::AppDirs::new(APP_ID).map(|d| Library::new(d.data().join("library")))
+}
+
+/// Saves positions into the library on every page turn.
+#[derive(Debug)]
+pub struct LibraryShelf(pub Library);
+
+impl Shelf for LibraryShelf {
+    fn save_spot(&self, book: &str, spot: Spot) {
+        let saved = SavedSpot {
+            chapter: spot.chapter,
+            block: spot.pos.block,
+            byte: spot.pos.byte,
+        };
+        // A failed save keeps the previous position; nothing useful to show mid-page.
+        let _kept_previous = self.0.save_spot(book, saved);
+    }
+}
+
+/// Opens a book from a local path. `library` is None for scenes and snapshots, which must not
+/// write to the user's library.
+///
+/// # Errors
+/// When the file can't be read or isn't an EPUB.
+pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    open_bytes(s, library, bytes)
+}
+
+/// Opens a book from its bytes: adds it to the library (deduplicated by content hash), parses
+/// it, and restores the saved position.
+///
+/// # Errors
+/// When the bytes aren't a readable EPUB, or the library copy can't be written.
+pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> Result<(), String> {
+    let id = match library {
+        Some(lib) => lib.add(&bytes).map_err(|e| e.to_string())?,
+        None => sha256_hex(&bytes),
+    };
+    let loaded = folio_library::load(bytes, Styling::Publisher)?;
+    let images: HashMap<String, (f32, f32)> = loaded
+        .images
+        .into_iter()
+        .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
+        .collect();
+    let mut book = Book::new(id, loaded.title, loaded.chapters, images);
+    if let Some(saved) = library.and_then(|l| l.spot(&book.id)) {
+        let last = book.chapters.len().saturating_sub(1);
+        book.at = Spot {
+            chapter: saved.chapter.min(last),
+            pos: Position {
+                block: saved.block,
+                byte: saved.byte,
+            },
+        };
+    }
+    s.book = Some(book);
+    s.menu = false;
+    Ok(())
+}
+
+/// A URL Android or the desktop handed us, as a local path when it is one.
+pub fn local_path(url: &str) -> Option<PathBuf> {
+    if let Some(rest) = url.strip_prefix("file://") {
+        return Some(PathBuf::from(rest));
+    }
+    (!url.contains("://")).then(|| PathBuf::from(url))
+}
+
+fn pixels(n: u32) -> f32 {
+    f32::from(u16::try_from(n).unwrap_or(u16::MAX))
+}

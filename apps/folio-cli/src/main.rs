@@ -3,8 +3,10 @@
 //! - `folio-cli inspect <book.epub>`: metadata and spine.
 //! - `folio-cli dump <book.epub> <spine-index>`: the document model of one chapter.
 //! - `folio-cli corpus <dir>`: parse every chapter of every book; report failures (DoD L1).
+//! - `folio-cli paginate <dir>`: paginate every chapter at S24 FE size and check pages (N1, N3).
 
 mod corpus;
+mod paginate;
 
 use std::fs::File;
 use std::io::{self, BufReader, Write};
@@ -12,8 +14,7 @@ use std::process::ExitCode;
 
 use folio_epub::Epub;
 
-const USAGE: &str =
-    "usage: folio-cli inspect <book.epub> | dump <book.epub> <spine-index> | corpus <dir>";
+const USAGE: &str = "usage: folio-cli inspect <book.epub> | dump <book.epub> <spine-index> | corpus <dir> | paginate <dir>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +22,7 @@ fn main() -> ExitCode {
         [cmd, path] if cmd == "inspect" => inspect(path),
         [cmd, path, index] if cmd == "dump" => dump(path, index),
         [cmd, dir] if cmd == "corpus" => corpus::run(dir),
+        [cmd, dir] if cmd == "paginate" => paginate::run(dir),
         _ => Err(USAGE.to_owned()),
     };
     match result {

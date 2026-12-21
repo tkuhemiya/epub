@@ -23,7 +23,11 @@ pub(crate) fn chapter<R: Read + Seek>(book: &mut Epub<R>, index: usize) -> Resul
     parse_chapter(&xhtml, &path, Styling::Publisher, &mut load).map_err(|e| format!("{path}: {e}"))
 }
 
-pub(crate) fn run(dir: &str) -> Result<(), String> {
+/// A book from the corpus directory, opened, or why it couldn't be.
+pub(crate) type CorpusBook = (String, Result<Epub<BufReader<std::fs::File>>, String>);
+
+/// The EPUBs in `dir`, by file name, each opened or with its error.
+pub(crate) fn books(dir: &str) -> Result<Vec<CorpusBook>, String> {
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("{dir}: {e}"))?
         .flatten()
@@ -31,16 +35,29 @@ pub(crate) fn run(dir: &str) -> Result<(), String> {
         .filter(|p| p.extension().is_some_and(|x| x == "epub"))
         .collect();
     paths.sort();
+    Ok(paths
+        .into_iter()
+        .map(|path| {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let book = std::fs::File::open(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|f| Epub::open(BufReader::new(f)).map_err(|e| e.to_string()));
+            (name, book)
+        })
+        .collect())
+}
+
+pub(crate) fn run(dir: &str) -> Result<(), String> {
+    let books = books(dir)?;
+    let count = books.len();
     let mut out = io::stdout().lock();
     let (mut failures, mut chapters) = (0usize, 0usize);
-    for path in &paths {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    for (name, book) in books {
         let started = Instant::now();
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let mut book = match Epub::open(BufReader::new(file)) {
+        let mut book = match book {
             Ok(b) => b,
             Err(e) => {
                 failures += 1;
@@ -72,8 +89,7 @@ pub(crate) fn run(dir: &str) -> Result<(), String> {
     }
     writeln!(
         out,
-        "{} books, {chapters} chapters, {failures} failures",
-        paths.len()
+        "{count} books, {chapters} chapters, {failures} failures"
     )
     .map_err(|e| e.to_string())?;
     if failures == 0 {

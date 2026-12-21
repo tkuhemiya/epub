@@ -80,6 +80,8 @@ name = "folio"
 version = "0.1.0"
 dependencies = [
  "folio-core",
+ "folio-doc",
+ "folio-library",
  "folio-ui",
  "rune",
 ]
@@ -90,6 +92,8 @@ version = "0.1.0"
 dependencies = [
  "folio-doc",
  "folio-epub",
+ "folio-layout",
+ "folio-ui",
 ]
 
 [[package]]
@@ -112,10 +116,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "folio-layout"
+version = "0.1.0"
+dependencies = [
+ "folio-core",
+ "folio-doc",
+]
+
+[[package]]
+name = "folio-library"
+version = "0.1.0"
+dependencies = [
+ "folio-doc",
+ "folio-epub",
+]
+
+[[package]]
 name = "folio-ui"
 version = "0.1.0"
 dependencies = [
  "folio-core",
+ "folio-doc",
+ "folio-layout",
  "rune",
 ]
 
