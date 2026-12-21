@@ -17,8 +17,75 @@ pub enum ParagraphStyle {
     Spaced(f32),
 }
 
+/// The bundled text faces (DoD T11). Sizes are matched by x-height, so switching keeps the
+/// perceived size (T3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Face {
+    /// Low-contrast serif drawn for reading on screens. The default.
+    #[default]
+    Literata,
+    /// Transitional serif with optical sizes.
+    SourceSerif,
+    /// High-contrast old-style serif.
+    Garamond,
+    /// Humanist sans.
+    SourceSans,
+    /// Neo-grotesque sans, close to phone system faces.
+    Inter,
+    /// Sans drawn for low-vision legibility: distinct letterforms, open counters.
+    Atkinson,
+}
+
+impl Face {
+    pub const ALL: [Face; 6] = [
+        Face::Literata,
+        Face::SourceSerif,
+        Face::Garamond,
+        Face::SourceSans,
+        Face::Inter,
+        Face::Atkinson,
+    ];
+
+    /// What the menu calls it.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Face::Literata => "Literata",
+            Face::SourceSerif => "Source Serif",
+            Face::Garamond => "Garamond",
+            Face::SourceSans => "Source Sans",
+            Face::Inter => "Inter",
+            Face::Atkinson => "Atkinson",
+        }
+    }
+
+    /// The family name inside the font file.
+    pub const fn family(self) -> &'static str {
+        match self {
+            Face::Literata => "Literata",
+            Face::SourceSerif => "Source Serif 4",
+            Face::Garamond => "EB Garamond",
+            Face::SourceSans => "Source Sans 3",
+            Face::Inter => "Inter",
+            Face::Atkinson => "Atkinson Hyperlegible Next",
+        }
+    }
+
+    /// A short stable name, for keys and settings.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Face::Literata => "literata",
+            Face::SourceSerif => "source-serif",
+            Face::Garamond => "garamond",
+            Face::SourceSans => "source-sans",
+            Face::Inter => "inter",
+            Face::Atkinson => "atkinson",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Typography {
+    pub face: Face,
     /// On-screen x-height in millimetres (T1).
     pub x_height_mm: f32,
     /// Unitless line height (T4).
@@ -65,6 +132,7 @@ impl Typography {
 impl Default for Typography {
     fn default() -> Self {
         Self {
+            face: Face::Literata,
             x_height_mm: 1.5,
             line_height: 1.45,
             target_cpl: 60,

@@ -1,10 +1,10 @@
 //! The reading screen: one page, edge to edge, tap zones, a thin progress bar (DoD N1, N5, I1).
 
-use folio_core::ThemeMode;
+use folio_core::{Face, ThemeMode};
 use folio_doc::TextAlign;
 use folio_layout::{Item, ItemKind, Layout};
 use rune::tok::TextStyle;
-use rune::{Color, Cx, El, Tx, col, el, rich, row, text};
+use rune::{Color, Cx, El, Family, Tx, col, el, rich, row, text};
 
 use crate::State;
 use crate::book::Book;
@@ -94,7 +94,7 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
             let runs = runs(paragraph, &spans, Some(ink));
             // A little slack so device-scale rounding never re-wraps a measured line.
             let mut e = rich(content, runs)
-                .font(base_style(paragraph))
+                .font(base_style(paragraph, s.typography.face))
                 .color(ink)
                 .w(item.width + 2.0);
             e = match paragraph.align {
@@ -141,8 +141,24 @@ fn item_view(s: &State, book: &Book, layout: &Layout, item: &Item, ink: Color) -
     }
 }
 
+/// A rounded choice in the menu, filled when selected.
+fn chip(key: String, label: El, selected: bool, ink: Color) -> El {
+    row()
+        .key(key)
+        .h(38.0)
+        .px(14.0)
+        .center()
+        .radius(19.0)
+        .fill(if selected {
+            ink.alpha(0.16)
+        } else {
+            ink.alpha(0.05)
+        })
+        .child(label)
+}
+
 fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32) -> El {
-    let height = 150.0;
+    let height = 222.0;
     let percent = (book.progress() * 100.0).round();
     let chapter = format!(
         "Chapter {} of {} · {percent}%",
@@ -156,20 +172,35 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         ("theme-dark", "Dark", ThemeMode::Dark),
         ("theme-oled", "Black", ThemeMode::OledBlack),
     ] {
-        let selected = s.theme == mode;
+        let label = text(label).font(CAPTION).color(ink);
         themes = themes.child(
-            el().key(key)
-                .px(14.0)
-                .py(10.0)
-                .radius(18.0)
-                .fill(if selected {
-                    ink.alpha(0.16)
-                } else {
-                    ink.alpha(0.05)
-                })
-                .on_press(move |s: &mut State| s.theme = mode)
-                .child(text(label).font(CAPTION).color(ink)),
+            chip(key.to_owned(), label, s.theme == mode, ink)
+                .on_press(move |s: &mut State| s.theme = mode),
         );
+    }
+    // DoD T11: each face named in itself, at Inter's x-height so they look the same size (T3).
+    let caption_x = CAPTION.size * crate::fonts::x_height(folio_core::Face::Inter);
+    let mut faces = col().gap(8.0);
+    for three in Face::ALL.chunks(3) {
+        let mut line = row().gap(8.0);
+        for &face in three {
+            let style = TextStyle {
+                family: Family::Named(face.family()),
+                size: caption_x / crate::fonts::x_height(face),
+                ..CAPTION
+            };
+            let label = text(face.label()).font(style).color(ink);
+            line = line.child(
+                chip(
+                    format!("face-{}", face.id()),
+                    label,
+                    s.typography.face == face,
+                    ink,
+                )
+                .on_press(move |s: &mut State| s.typography.face = face),
+            );
+        }
+        faces = faces.child(line);
     }
     col()
         .key("menu")
@@ -191,4 +222,5 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         )
         .child(text(chapter).font(CAPTION).color(ink.alpha(0.6)))
         .child(themes)
+        .child(faces)
 }

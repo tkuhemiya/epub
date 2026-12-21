@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use folio_core::ThemeMode;
+use folio_core::{Face, ThemeMode};
 use folio_doc::{Styling, parse_chapter};
 use folio_layout::paginate;
 use rune::{Env, Runtime};
@@ -142,13 +142,13 @@ fn rune_pagination_is_stable_across_rotation() {
     let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0);
     let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0);
     let none = |_: &str| None;
-    let first = paginate(&ch, &portrait, &mut RuneMeasure, &none);
+    let first = paginate(&ch, &portrait, &mut RuneMeasure(Face::Literata), &none);
     assert!(first.pages.len() > 3);
     let page = first.pages.len() / 2;
     let pos = first.pages[page].start;
-    let turned = paginate(&ch, &landscape, &mut RuneMeasure, &none);
+    let turned = paginate(&ch, &landscape, &mut RuneMeasure(Face::Literata), &none);
     assert!(turned.page_of(pos) < turned.pages.len());
-    let back = paginate(&ch, &portrait, &mut RuneMeasure, &none);
+    let back = paginate(&ch, &portrait, &mut RuneMeasure(Face::Literata), &none);
     assert_eq!(back, first);
     assert_eq!(back.page_of(pos), page);
     for p in &first.pages {
@@ -161,6 +161,7 @@ fn rune_pagination_is_stable_across_rotation() {
 fn default_body_text_meets_the_x_height_target() {
     // DoD T1: 1.5 mm x-height on the S24 FE.
     let s = State::default();
-    let x_height_mm = s.font_size() * 0.546 * crate::MM_PER_POINT;
+    let x_height_mm =
+        s.font_size() * crate::fonts::x_height(s.typography.face) * crate::MM_PER_POINT;
     assert!((1.45..1.6).contains(&x_height_mm), "{x_height_mm} mm");
 }

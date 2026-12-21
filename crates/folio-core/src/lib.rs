@@ -9,4 +9,4 @@ pub mod typography;
 pub use activity::{Shade, ShadeScale, active_seconds};
 pub use locator::Locator;
 pub use palette::{Palette, Rgb, ThemeMode};
-pub use typography::{Align, ParagraphStyle, Typography};
+pub use typography::{Align, Face, ParagraphStyle, Typography};
