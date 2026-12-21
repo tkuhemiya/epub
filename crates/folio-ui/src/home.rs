@@ -46,16 +46,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     for entry in &s.library {
         list = list.child(book_card(entry, ink, muted));
     }
-    list = list.child(
-        text("Tap an EPUB in My Files to add another book.")
-            .key("hint")
-            .font(CAPTION)
-            .color(muted)
-            .wrap()
-            .align(Align::Center)
-            .w_full()
-            .pt(8.0),
-    );
 
     page.child(
         col()
@@ -94,7 +84,7 @@ fn empty_home(
     let hint = if s.opened.is_some() {
         "Opening your book…"
     } else {
-        "Tap an EPUB in My Files to start reading."
+        "No books yet"
     };
 
     let mut page = col()
