@@ -214,3 +214,34 @@ fn fragments_break_where_measured_and_keep_runs() {
         ["gamma", "delta"]
     );
 }
+
+// DoD N3: a page that begins with a heading carried over from the page before starts at that
+// heading, so every page's start is in order and a saved position finds its page.
+#[test]
+fn a_page_starting_with_a_carried_heading_starts_at_the_heading() {
+    let mut body = String::new();
+    for i in 0..30 {
+        write!(
+            body,
+            "<h2>Part {i}</h2><p>{}</p>",
+            "word ".repeat(40 + i * 7)
+        )
+        .unwrap();
+    }
+    let xhtml = format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>"#);
+    let ch = parse_chapter(&xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+    let layout = paginate(&ch, &settings(412.0, 892.0), &mut Mono, &no_images);
+    assert!(layout.pages.len() > 3);
+    for (n, page) in layout.pages.iter().enumerate() {
+        let first = &page.items[0];
+        assert_eq!(
+            page.start.block, first.block,
+            "page {n} starts at the wrong block"
+        );
+        assert_eq!(
+            layout.page_of(page.start),
+            n,
+            "page {n}'s start finds another page"
+        );
+    }
+}
