@@ -12,8 +12,10 @@ class KeepAwakeMachine(
     private var idleToken: CancelToken? = null
 
     fun arm() {
-        armed = true
-        setKeepScreenOn(true)
+        if (!armed) {
+            armed = true
+            setKeepScreenOn(true)
+        }
         resetIdleTimer()
     }
 

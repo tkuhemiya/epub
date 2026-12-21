@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use folio_epub::Epub;
 use folio_library::{Library, SavedSpot, sha256_hex};
 use folio_ui::{Book, Resources, Shelf, Spot, State};
 
-/// Android `FolioActivity.INCOMING_EPUB_NAME` — same file name in Kotlin and cache copy (DoD L7).
+/// Must match Kotlin `INCOMING_EPUB_FILE_NAME` in `ContentOpenOutcome.kt`.
 pub const INCOMING_EPUB_NAME: &str = "incoming.epub";
 
 /// Android-style application id, which names the data directory on desktop.
@@ -20,6 +20,23 @@ const APP_ID: &str = "dev.folio.reader";
 /// User-visible copy for Kotlin error codes (DoD L7).
 pub const MSG_UNREADABLE: &str = "That file could not be read. Try another copy of the book.";
 pub const MSG_NOT_EPUB: &str = "That file is not a readable EPUB.";
+
+/// Why [`open_path`] failed.
+#[derive(Debug)]
+pub enum OpenError {
+    Unreadable(io::Error),
+    NotEpub(String),
+}
+
+impl OpenError {
+    #[must_use]
+    pub fn user_message(&self) -> &'static str {
+        match self {
+            Self::Unreadable(_) => MSG_UNREADABLE,
+            Self::NotEpub(_) => MSG_NOT_EPUB,
+        }
+    }
+}
 
 /// The library in the app's data directory.
 pub fn library() -> Option<Library> {
@@ -37,7 +54,6 @@ impl Shelf for LibraryShelf {
             block: spot.pos.block,
             byte: spot.pos.byte,
         };
-        // A failed save keeps the previous position; nothing useful to show mid-page.
         let _kept_previous = self.0.save_spot(book, saved);
     }
 }
@@ -46,9 +62,9 @@ impl Shelf for LibraryShelf {
 /// write to the user's library.
 ///
 /// # Errors
-/// When the file can't be read or isn't an EPUB.
-pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Result<(), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+/// [`OpenError::Unreadable`] or [`OpenError::NotEpub`].
+pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Result<(), OpenError> {
+    let bytes = std::fs::read(path).map_err(OpenError::Unreadable)?;
     let result = open_bytes(s, library, bytes);
     if result.is_ok() && is_incoming_staging(path) {
         let _removed = std::fs::remove_file(path);
@@ -61,13 +77,20 @@ pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Resul
 ///
 /// # Errors
 /// When the bytes aren't a readable EPUB, or the library copy can't be written.
-pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> Result<(), String> {
+pub fn open_bytes(
+    s: &mut State,
+    library: Option<&Library>,
+    bytes: Vec<u8>,
+) -> Result<(), OpenError> {
     let id = match library {
-        Some(lib) => lib.add(&bytes).map_err(|e| e.to_string())?,
+        Some(lib) => lib
+            .add(&bytes)
+            .map_err(|e| OpenError::NotEpub(format!("{e}")))?,
         None => sha256_hex(&bytes),
     };
-    let container = Epub::open(Cursor::new(bytes.clone())).map_err(|e| e.to_string())?;
-    let loaded = folio_library::load(bytes, Styling::Publisher)?;
+    let container =
+        Epub::open(Cursor::new(bytes.clone())).map_err(|e| OpenError::NotEpub(format!("{e}")))?;
+    let loaded = folio_library::load(bytes, Styling::Publisher).map_err(OpenError::NotEpub)?;
     let images: HashMap<String, (f32, f32)> = loaded
         .images
         .into_iter()
@@ -122,7 +145,7 @@ fn pixels(n: u32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{local_path, open_error_message, open_path};
+    use super::{OpenError, local_path, open_error_message, open_path};
     use folio_ui::State;
     use std::path::Path;
 
@@ -152,10 +175,10 @@ mod tests {
 
     // DoD L7
     #[test]
-    fn missing_file_surfaces_open_error_not_hang() {
+    fn missing_file_surfaces_unreadable_error() {
         let mut s = State::default();
         let missing = Path::new("/nonexistent/folio-test-missing.epub");
         let err = open_path(&mut s, None, missing).expect_err("missing file");
-        assert!(err.contains("nonexistent"), "{err}");
+        assert!(matches!(err, OpenError::Unreadable(_)));
     }
 }

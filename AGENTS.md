@@ -21,6 +21,11 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `rune android run -p folio --abi arm64-v8a` | Build, install and launch on the phone. |
 | `rune android build -p folio --abi x86_64,arm64-v8a` | Signed debug universal APK (Folio Kotlin in `apps/folio/android/kotlin`). |
 | `bash scripts/setup-cloud-env.sh` | One-shot Android/toolchain setup (Ubuntu; idempotent). Cloud agents run this via `baseInstall`. |
+| `bash scripts/setup-kotlin-test-deps.sh` | Downloads pinned JUnit into `target/kotlin-test-deps/` (network; **not** run from `cargo xtask ci`). |
+| `bash scripts/test-kotlin.sh` | JVM tests for `apps/folio/android/kotlin/.../logic` (invoked by `cargo xtask ci`). |
+| `bash scripts/android-emulator-verify.sh` | google_apis emulator L7/A1/A5 e2e; artifacts under `target/android-e2e/`. |
+
+**Kotlin on macOS:** `brew install kotlin`, then `bash scripts/setup-kotlin-test-deps.sh`. If `kotlinc` or JUnit jars are missing, `scripts/test-kotlin.sh` exits with one line pointing at setup (CI never downloads).
 
 First clone: `git config core.hooksPath .githooks`.
 

@@ -1,6 +1,7 @@
 package app.folio
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,11 +13,12 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import app.folio.logic.ChromeBarsAction
 import app.folio.logic.ContentOpenOutcome
 import app.folio.logic.FolioSession
 import app.folio.logic.INCOMING_EPUB_FILE_NAME
 import app.folio.logic.KeepAwakeMachine
-import app.folio.logic.ERROR_UNREADABLE_CODE
+import app.folio.logic.chromeBarsAction
 import app.folio.logic.contentCopyOutcome
 import app.folio.logic.contentOpenUrl
 import dev.rune.RuneActivity
@@ -55,24 +57,19 @@ class FolioActivity : RuneActivity() {
         super.onCreate(savedInstanceState)
         applyDisplayCutoutOnce()
         startSessionObserver()
-        reloadSessionReadingFromDisk()
         applyChrome()
     }
 
     override fun onResume() {
         super.onResume()
-        reloadSessionReadingFromDisk()
+        updateSessionReadingFromMarkerFile()
         applyChrome()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            if (sessionReading) {
-                hideImmersiveBars()
-            } else {
-                showSystemBarsIfNeeded()
-            }
+        if (hasFocus && sessionReading) {
+            setSystemBarsVisible(false)
         }
     }
 
@@ -86,7 +83,7 @@ class FolioActivity : RuneActivity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_UP && sessionReading) {
             keepAwake.onTouchWhileReading()
-            hideImmersiveBars()
+            setSystemBarsVisible(false)
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -126,30 +123,38 @@ class FolioActivity : RuneActivity() {
         runeView.handleOpenUrl(contentOpenUrl(outcome))
     }
 
-    /** Must match Rust `open::INCOMING_EPUB_NAME`. */
-    private fun incomingEpubFile(): File = File(cacheDir, INCOMING_EPUB_NAME)
+    private fun incomingEpubFile(): File = File(cacheDir, INCOMING_EPUB_FILE_NAME)
 
     private fun startSessionObserver() {
         sessionObserver?.stopWatching()
-        val marker = File(cacheDir, FolioSession.MARKER_FILE_NAME)
+        val cache = cacheDir
+        @Suppress("DEPRECATION")
+        val mask: Int =
+            FileObserver.CREATE or FileObserver.DELETE or FileObserver.CLOSE_WRITE
         sessionObserver =
-            object : FileObserver(cacheDir.absolutePath, CREATE or DELETE or CLOSE_WRITE) {
-                override fun onEvent(event: Int, path: String?) {
-                    if (path != FolioSession.MARKER_FILE_NAME) return
-                    mainHandler.post {
-                        updateSessionReadingFromMarkerFile()
-                        applyChrome()
+            if (Build.VERSION.SDK_INT >= 29) {
+                object : FileObserver(cache, mask) {
+                    override fun onEvent(event: Int, path: String?) {
+                        onSessionMarkerEvent(path)
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                object : FileObserver(cache.absolutePath, mask) {
+                    override fun onEvent(event: Int, path: String?) {
+                        onSessionMarkerEvent(path)
                     }
                 }
             }
         sessionObserver?.startWatching()
-        if (!marker.exists()) {
-            updateSessionReadingFromMarkerFile()
-        }
     }
 
-    private fun reloadSessionReadingFromDisk() {
-        updateSessionReadingFromMarkerFile()
+    private fun onSessionMarkerEvent(path: String?) {
+        if (path != FolioSession.MARKER_FILE_NAME) return
+        mainHandler.post {
+            updateSessionReadingFromMarkerFile()
+            applyChrome()
+        }
     }
 
     private fun updateSessionReadingFromMarkerFile() {
@@ -159,45 +164,45 @@ class FolioActivity : RuneActivity() {
     }
 
     private fun applyChrome() {
+        when (chromeBarsAction(sessionReading, barsHidden)) {
+            ChromeBarsAction.HIDE_IMMERSIVE -> setSystemBarsVisible(false)
+            ChromeBarsAction.SHOW_NORMAL -> setSystemBarsVisible(true)
+            ChromeBarsAction.NO_CHANGE -> { }
+        }
         if (sessionReading) {
-            hideImmersiveBars()
             keepAwake.arm()
         } else {
-            showSystemBarsIfNeeded()
             keepAwake.disarm()
         }
     }
 
-    private fun hideImmersiveBars() {
-        if (!sessionReading) return
+    private fun setSystemBarsVisible(visible: Boolean) {
+        if (!visible && !sessionReading) return
         val window = window ?: return
         if (Build.VERSION.SDK_INT >= 30) {
             val decor = window.decorView
             val controller = window.insetsController ?: decor.windowInsetsController
             val mask = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
-            controller?.hide(mask)
-            controller?.systemBarsBehavior =
-                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (visible) {
+                controller?.show(mask)
+                barsHidden = false
+            } else {
+                controller?.hide(mask)
+                controller?.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                barsHidden = true
+            }
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = immersiveLegacyFlags()
+            window.decorView.systemUiVisibility =
+                if (visible) {
+                    barsHidden = false
+                    layoutLegacyFlags()
+                } else {
+                    barsHidden = true
+                    immersiveLegacyFlags()
+                }
         }
-        barsHidden = true
-    }
-
-    private fun showSystemBarsIfNeeded() {
-        if (!barsHidden) return
-        val window = window ?: return
-        if (Build.VERSION.SDK_INT >= 30) {
-            val decor = window.decorView
-            val controller = window.insetsController ?: decor.windowInsetsController
-            val mask = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
-            controller?.show(mask)
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = layoutLegacyFlags()
-        }
-        barsHidden = false
     }
 
     private fun applyDisplayCutoutOnce() {
@@ -209,20 +214,14 @@ class FolioActivity : RuneActivity() {
     }
 
     private fun keepAwakeIdleMs(): Long {
-        debugKeepAwakeIdleMsOverride?.let { return it }
-        File(cacheDir, "folio_debug_idle_ms").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
-            ?.let { return it }
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            File(cacheDir, "folio_debug_idle_ms").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
+                ?.let { return it }
+        }
         return DEFAULT_KEEP_AWAKE_IDLE_MS
     }
 
     companion object {
-        /** Must match Rust `open::INCOMING_EPUB_NAME`. */
-        const val INCOMING_EPUB_NAME = INCOMING_EPUB_FILE_NAME
-        const val ERROR_UNREADABLE = ERROR_UNREADABLE_CODE
-
-        @JvmStatic
-        var debugKeepAwakeIdleMsOverride: Long? = null
-
         private const val DEFAULT_KEEP_AWAKE_IDLE_MS = 10L * 60L * 1000L
 
         @Suppress("DEPRECATION")

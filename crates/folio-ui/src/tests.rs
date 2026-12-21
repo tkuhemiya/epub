@@ -49,6 +49,37 @@ fn every_theme_renders() {
 }
 
 #[test]
+fn home_error_text_wraps_within_margins() {
+    let mut rt = runtime(
+        State {
+            open_error: Some(
+                "That file could not be read. Try another copy of the book.".to_owned(),
+            ),
+            ..State::default()
+        },
+        false,
+    );
+    rt.set_safe_area([24.0, 24.0, 24.0, 24.0]);
+    rt.frame(0.0);
+    let hint = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("hint"))
+        .expect("hint");
+    let right_edge = hint.target[0] + hint.target[2];
+    assert!(
+        right_edge <= S24_FE.0 - 20.0,
+        "error hint runs past the right margin: box {:?}",
+        hint.target
+    );
+    assert!(
+        hint.target[2] <= S24_FE.0 - 48.0,
+        "hint should not span full window width: {:?}",
+        hint.target
+    );
+}
+
+#[test]
 fn an_opened_file_shows_on_screen() {
     let mut state = State::default();
     state.open_url("content://com.sec.android.app.myfiles/book.epub");

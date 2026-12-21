@@ -10,10 +10,20 @@ static READING: AtomicBool = AtomicBool::new(false);
 
 /// Drop a stale `folio_session` after process death before UI reads cache (DoD A1).
 pub fn clear_stale_session_at_startup() {
-    READING.store(false, Ordering::Relaxed);
     #[cfg(target_os = "android")]
-    if let Some(base) = android_cache_dir() {
-        remove_session_marker(&base);
+    {
+        clear_stale_session(android_cache_dir().as_deref());
+        return;
+    }
+    #[cfg(not(target_os = "android"))]
+    READING.store(false, Ordering::Relaxed);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn clear_stale_session(cache: Option<&Path>) {
+    READING.store(false, Ordering::Relaxed);
+    if let Some(base) = cache {
+        remove_session_marker(base);
     }
 }
 
@@ -63,17 +73,29 @@ fn android_cache_dir() -> Option<PathBuf> {
 mod tests {
     use std::path::Path;
 
-    use super::remove_session_marker;
+    use super::{clear_stale_session, remove_session_marker};
 
     // DoD A1
     #[test]
-    fn stale_session_marker_file_is_removed_at_startup() {
-        let dir = std::env::temp_dir().join("folio-chrome-test");
-        let _created = std::fs::create_dir_all(&dir);
+    fn startup_clears_stale_session_marker_file() {
+        let dir = std::env::temp_dir().join(format!("folio-chrome-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let session = dir.join("folio_session");
+        std::fs::write(&session, b"reading").expect("write marker");
+        clear_stale_session(Some(Path::new(&dir)));
+        assert!(!session.exists());
+        std::fs::remove_dir_all(dir).expect("clean tmpdir");
+    }
+
+    // DoD A1
+    #[test]
+    fn remove_session_marker_deletes_file() {
+        let dir = std::env::temp_dir().join(format!("folio-chrome-rm-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("tmpdir");
         let session = dir.join("folio_session");
         std::fs::write(&session, b"reading").expect("write marker");
         remove_session_marker(Path::new(&dir));
         assert!(!session.exists());
-        let _cleaned = std::fs::remove_dir_all(dir);
+        std::fs::remove_dir_all(dir).expect("clean tmpdir");
     }
 }

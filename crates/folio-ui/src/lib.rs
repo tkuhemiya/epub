@@ -91,6 +91,7 @@ impl State {
 
     /// DoD I1: left 30% goes back, the centre opens the menu, the rest goes forward.
     pub fn tap(&mut self, x: f32, y: f32) {
+        self.open_error = None;
         if self.menu {
             self.menu = false;
             return;

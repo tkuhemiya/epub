@@ -147,6 +147,7 @@ main() {
   install_apt
   install_rustup
   install_kotlin
+  bash "${SCRIPT_DIR}/setup-kotlin-test-deps.sh"
   install_android_sdk
   install_rune_cli
   configure_git_hooks

@@ -31,8 +31,20 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             }
         });
 
+    // N5: a thin bar, quiet enough to ignore.
+    let bar = settings.column_width();
+    let bar_y = height - settings.geometry.inset_bottom + 14.0;
+
     if let Some(err) = &s.open_error {
-        root = root.child(text(err.clone()).key("open-error").font(CAPTION).color(ink));
+        root = root.child(
+            text(err.clone())
+                .key("open-error")
+                .font(CAPTION)
+                .color(ink)
+                .wrap()
+                .absolute(left, bar_y - 36.0)
+                .w(bar),
+        );
     }
 
     if let Some(layout) = book.layout(book.at.chapter, &settings) {
@@ -58,9 +70,6 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
         }
     }
 
-    // N5: a thin bar, quiet enough to ignore.
-    let bar = settings.column_width();
-    let bar_y = height - settings.geometry.inset_bottom + 14.0;
     root = root
         .child(
             el().key("progress-track")

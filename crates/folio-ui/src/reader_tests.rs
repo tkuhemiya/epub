@@ -92,6 +92,18 @@ fn a_page_of_text_and_the_progress_bar_render_in_every_theme() {
 }
 
 #[test]
+fn open_error_banner_clears_on_tap() {
+    // DoD L7
+    let mut rt = reader(ThemeMode::Light);
+    rt.state.open_error = Some("That file is not a readable EPUB.".into());
+    rt.state.tap(380.0, 800.0);
+    assert!(
+        rt.state.open_error.is_none(),
+        "tap must clear a stale open error"
+    );
+}
+
+#[test]
 fn tap_zones_turn_pages_and_open_the_menu() {
     // DoD I1: left 30% back, right forward, centre menu.
     let mut rt = reader(ThemeMode::Light);

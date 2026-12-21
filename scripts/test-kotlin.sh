@@ -2,27 +2,38 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-KOTLIN_VERSION="${KOTLIN_VERSION:-2.1.10}"
 JUNIT_VERSION="1.11.4"
-MAVEN_CACHE="${MAVEN_CACHE:-/tmp/folio-maven}"
-mkdir -p "${MAVEN_CACHE}"
+DEPS_DIR="target/kotlin-test-deps"
+CONSOLE="${DEPS_DIR}/junit-platform-console-standalone-${JUNIT_VERSION}.jar"
 
-fetch() {
-  local url="$1"
-  local out="$2"
-  if [[ ! -f "${out}" ]]; then
-    curl -fsSL "${url}" -o "${out}"
+kotlinc_lib_dir() {
+  local kc
+  kc="$(command -v kotlinc)" || {
+    echo "test-kotlin.sh: kotlinc not on PATH. Install Kotlin (e.g. brew install kotlin on macOS, or scripts/setup-cloud-env.sh on Ubuntu), then run: bash scripts/setup-kotlin-test-deps.sh" >&2
+    return 1
+  }
+  local bindir
+  bindir="$(cd "$(dirname "${kc}")" && pwd)"
+  local lib="${bindir}/../lib"
+  if [[ ! -d "${lib}" ]]; then
+    lib="$(cd "${bindir}/.." && pwd)/lib"
   fi
+  if [[ ! -f "${lib}/kotlin-stdlib.jar" && -f /opt/kotlinc/lib/kotlin-stdlib.jar ]]; then
+    lib="/opt/kotlinc/lib"
+  fi
+  if [[ ! -f "${lib}/kotlin-stdlib.jar" ]]; then
+    echo "test-kotlin.sh: kotlin-stdlib.jar not found under ${lib}. Check your Kotlin install." >&2
+    return 1
+  fi
+  (cd "${lib}" && pwd)
 }
 
-CONSOLE="${MAVEN_CACHE}/junit-platform-console-standalone-${JUNIT_VERSION}.jar"
-fetch "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/${JUNIT_VERSION}/junit-platform-console-standalone-${JUNIT_VERSION}.jar" "${CONSOLE}"
-
-KOTLIN_LIB="/opt/kotlinc/lib"
-if [[ ! -d "${KOTLIN_LIB}" ]]; then
-  bash scripts/setup-cloud-env.sh
+if [[ ! -f "${CONSOLE}" ]]; then
+  echo "test-kotlin.sh: missing ${CONSOLE}. Run: bash scripts/setup-kotlin-test-deps.sh" >&2
+  exit 1
 fi
 
+KOTLIN_LIB="$(kotlinc_lib_dir)"
 OUT="${TMPDIR:-/tmp}/folio-kotlin-test"
 rm -rf "${OUT}"
 mkdir -p "${OUT}/classes" "${OUT}/test-classes"

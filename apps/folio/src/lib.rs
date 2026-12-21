@@ -126,14 +126,8 @@ fn open_or_note(s: &mut State, url: &str) -> bool {
                 chrome::on_book_opened();
                 true
             }
-            Err(msg) => {
-                let friendly =
-                    if msg.contains(": No such file") || msg.contains(": Permission denied") {
-                        open::MSG_UNREADABLE
-                    } else {
-                        open::MSG_NOT_EPUB
-                    };
-                apply_open_error(s, friendly);
+            Err(err) => {
+                apply_open_error(s, err.user_message());
                 false
             }
         }
@@ -173,7 +167,6 @@ mod manifest_tests;
 mod open_or_note_tests {
     use folio_ui::State;
 
-    use crate::chrome;
     use crate::open::{MSG_NOT_EPUB, MSG_UNREADABLE};
     use crate::open_or_note;
 
@@ -184,7 +177,6 @@ mod open_or_note_tests {
             book: Some(sample_book()),
             ..State::default()
         };
-        chrome::on_book_opened();
         open_or_note(&mut s, "folio-error:unreadable");
         assert!(s.book.is_some(), "must keep reading the current book");
         assert_eq!(s.open_error.as_deref(), Some(MSG_UNREADABLE));

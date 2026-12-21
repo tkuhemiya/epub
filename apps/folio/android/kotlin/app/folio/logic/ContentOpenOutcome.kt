@@ -9,7 +9,7 @@ sealed class ContentOpenOutcome {
     data class ErrorCode(val code: String) : ContentOpenOutcome()
 }
 
-/** Must match [app.folio.FolioActivity.INCOMING_EPUB_NAME] and Rust `open::INCOMING_EPUB_NAME`. */
+/** Must match Rust `open::INCOMING_EPUB_NAME`. */
 const val INCOMING_EPUB_FILE_NAME: String = "incoming.epub"
 
 const val ERROR_UNREADABLE_CODE: String = "unreadable"
