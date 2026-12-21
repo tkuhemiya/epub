@@ -65,7 +65,12 @@ pub fn load_chapter<R: Read + Seek, S: std::hash::BuildHasher>(
         Ok(c) => (c, None),
         Err(e) => (Chapter::default(), Some(format!("{path}: {e}"))),
     };
-    let mut images = HashMap::new();
+    // Drawings written into the text are their own files.
+    let mut images: HashMap<String, (u32, u32)> = chapter
+        .drawings
+        .iter()
+        .filter_map(|(path, svg)| Some((path.clone(), image_size(svg.as_bytes())?)))
+        .collect();
     for block in &chapter.blocks {
         if let folio_doc::BlockContent::Image { path: img_path, .. } = &block.content
             && !images.contains_key(img_path)

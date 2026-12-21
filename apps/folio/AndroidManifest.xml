@@ -9,6 +9,9 @@
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
 
+    <!-- DoD A2: turns Do Not Disturb on for a book, once the reader allows it in settings. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
     <application
         android:label="Folio"
         android:icon="@mipmap/ic_launcher"

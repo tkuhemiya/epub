@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use folio_core::{Face, ThemeMode, Typography};
+use folio_core::{Face, Look, Settings, ThemeMode};
 use folio_doc::{Styling, parse_chapter};
 use folio_layout::{ItemKind, paginate};
 use rune::{ElementInfo, Env, Runtime};
@@ -49,15 +49,19 @@ impl Shelf for Recorder {
 }
 
 #[derive(Debug, Default)]
-struct Prefs(RefCell<Option<(ThemeMode, Typography)>>);
+struct Prefs(RefCell<Option<Look>>);
 
 impl Shelf for Prefs {
     fn save_spot(&self, _book: &str, _spot: Spot) {}
-    fn save_prefs(&self, theme: ThemeMode, typography: Typography) {
-        *self.0.borrow_mut() = Some((theme, typography));
+    fn save_look(&self, _book: &str, look: Option<&Look>) {
+        *self.0.borrow_mut() = look.copied();
     }
-    fn prefs(&self) -> Option<(ThemeMode, Typography)> {
-        *self.0.borrow()
+}
+
+fn look(theme: ThemeMode) -> Look {
+    Look {
+        theme,
+        ..Look::default()
     }
 }
 
@@ -70,7 +74,7 @@ fn el(rt: &Runtime<State>, key: &str) -> ElementInfo {
 
 fn reader(theme: ThemeMode) -> Runtime<State> {
     let state = State {
-        theme,
+        look: look(theme),
         book: Some(book()),
         ..State::default()
     };
@@ -164,13 +168,18 @@ fn rune_pagination_is_stable_across_rotation() {
     let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0, false);
     let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0, false);
     let none = |_: &str| None;
-    let first = paginate(&ch, &portrait, &mut RuneMeasure(Face::Literata), &none);
+    let first = paginate(&ch, &portrait, &mut RuneMeasure::new(Face::Literata), &none);
     assert!(first.pages.len() > 3);
     let page = first.pages.len() / 2;
     let pos = first.pages[page].start;
-    let turned = paginate(&ch, &landscape, &mut RuneMeasure(Face::Literata), &none);
+    let turned = paginate(
+        &ch,
+        &landscape,
+        &mut RuneMeasure::new(Face::Literata),
+        &none,
+    );
     assert!(turned.page_of(pos) < turned.pages.len());
-    let back = paginate(&ch, &portrait, &mut RuneMeasure(Face::Literata), &none);
+    let back = paginate(&ch, &portrait, &mut RuneMeasure::new(Face::Literata), &none);
     assert_eq!(back, first);
     assert_eq!(back.page_of(pos), page);
     for p in &first.pages {
@@ -184,7 +193,7 @@ fn default_body_text_meets_the_x_height_target() {
     // DoD T1: 1.5 mm x-height on the S24 FE.
     let s = State::default();
     let x_height_mm =
-        s.font_size(false) * crate::fonts::x_height(s.typography.face) * crate::MM_PER_POINT;
+        s.font_size(false) * crate::fonts::x_height(s.look.typography.face) * crate::MM_PER_POINT;
     assert!((1.45..1.6).contains(&x_height_mm), "{x_height_mm} mm");
 }
 
@@ -226,26 +235,38 @@ fn swipes_turn_pages_on_either_axis_and_never_double_as_taps() {
 
 #[test]
 fn a_turn_swaps_whole_pages_within_150_ms() {
-    // DoD N2: the old page leaves as one sheet and is gone within 150 ms; lines never morph.
+    // DoD N2: the old page goes at once, and the new one is in place within 150 ms as one sheet;
+    // lines never morph.
     let mut rt = reader(ThemeMode::Light);
-    let first = rt.find("page-0-0").is_some();
-    assert!(first, "page sheet missing");
+    assert!(rt.find("page-0-0").is_some(), "page sheet missing");
     tap(&mut rt, 380.0, 450.0);
-    assert!(
-        rt.find("page-0-1").is_some(),
-        "the next page should mount as its own sheet"
-    );
-    assert!(
-        mounted(&rt, "page-0-0"),
-        "the old page should leave as a sheet, not vanish"
-    );
-    for _ in 0..9 {
+    assert!(!mounted(&rt, "page-0-0"), "the old page is still on screen");
+    for _ in 0..8 {
         rt.frame(0.016);
     }
-    assert!(
-        !mounted(&rt, "page-0-0"),
-        "the old page is still on screen after 150 ms"
-    );
+    let page = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("page-0-1"))
+        .expect("the next page should mount as its own sheet");
+    assert!(page.opacity > 0.98, "still fading after 150 ms");
+    assert!(page.rect[0].abs() < 0.5, "still moving after 150 ms");
+}
+
+#[test]
+fn the_first_frame_of_a_turn_is_the_new_page() {
+    // DoD Q2, N2: no frame shows the old page, or nothing, once the touch is answered.
+    let mut rt = reader(ThemeMode::Light);
+    tap(&mut rt, 380.0, 450.0);
+    let shows = |key: &str| {
+        rt.elements()
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .map_or(0.0, |e| e.opacity)
+    };
+    let (old, new) = (shows("page-0-0"), shows("page-0-1"));
+    assert!(old < 0.01, "the old page still shows at {old}");
+    assert!(new > 0.99, "the new page only shows at {new}");
 }
 
 /// Whether a keyed node is still in the tree, leaving ones included (`find` skips those).
@@ -271,11 +292,11 @@ fn tapping_the_progress_bar_opens_the_menu() {
 fn dark_body_is_larger_and_heavier_than_light() {
     // DoD V4
     let light = State {
-        theme: ThemeMode::Light,
+        look: look(ThemeMode::Light),
         ..State::default()
     };
     let dark = State {
-        theme: ThemeMode::Dark,
+        look: look(ThemeMode::Dark),
         ..State::default()
     };
     assert!(dark.font_size(false) > light.font_size(false));
@@ -300,16 +321,24 @@ fn theme_and_face_survive_a_relaunch() {
     assert!(rt.state.menu);
     rt.click("theme-night");
     assert!(rt.state.menu, "picking a theme keeps the menu open");
-    rt.click("face-inter");
-    assert!(rt.state.menu, "picking a face keeps the menu open");
-    assert_eq!(rt.state.theme, ThemeMode::Night);
-    assert_eq!(rt.state.typography.face, Face::Inter);
-    let (theme, typography) = shelf.prefs().unwrap();
+    rt.click("open-text");
+    rt.frame(0.016);
+    crate::kit::press(&mut rt, "face-inter");
+    assert!(
+        rt.state.panel.is_some(),
+        "picking a face keeps the sheet open"
+    );
+    assert_eq!(rt.state.look.theme, ThemeMode::Night);
+    assert_eq!(rt.state.look.typography.face, Face::Inter);
+    let kept = *shelf.0.borrow();
     let mut again = reader(ThemeMode::Light);
-    again.state.apply_prefs(theme, typography);
+    let mut opened = book();
+    opened.about.look = kept;
+    again.state.apply_prefs(Settings::default());
+    again.state.show_book(opened);
     again.frame(0.0);
-    assert_eq!(again.state.theme, ThemeMode::Night);
-    assert_eq!(again.state.typography.face, Face::Inter);
+    assert_eq!(again.state.look.theme, ThemeMode::Night);
+    assert_eq!(again.state.look.typography.face, Face::Inter);
 }
 
 #[test]
@@ -325,12 +354,7 @@ fn the_menu_shows_the_chapter_title_and_48dp_chips() {
         "{:?}",
         chapter.text
     );
-    for key in [
-        "theme-light",
-        "theme-sepia",
-        "face-literata",
-        "open-activity",
-    ] {
+    for key in ["theme-light", "theme-sepia", "open-text", "open-activity"] {
         let chip = el(&rt, key);
         assert!(chip.rect[3] >= 48.0, "{key} is {} dp tall", chip.rect[3]);
         assert_eq!(chip.role, "button", "{key}");
@@ -342,8 +366,17 @@ fn the_menu_shows_the_chapter_title_and_48dp_chips() {
 fn a_chapter_without_a_title_falls_back_to_chapter_n_of_m() {
     let mut untitled = chapter("One", 30);
     untitled.title = None;
-    let mut rt = reader(ThemeMode::Light);
-    rt.state.book.as_mut().unwrap().chapters[0] = untitled;
+    let chapters = vec![untitled, chapter("Two", 30)];
+    let book = Some(Book::new(
+        "t".into(),
+        "A Test".into(),
+        chapters,
+        HashMap::new(),
+    ));
+    let mut rt = crate::kit::runtime(State {
+        book,
+        ..State::default()
+    });
     tap(&mut rt, 206.0, 446.0);
     let chapter = el(&rt, "menu-chapter");
     assert!(
@@ -378,7 +411,7 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
     );
     let ch = parse_chapter(xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
     let state = State {
-        theme: ThemeMode::Dark,
+        look: look(ThemeMode::Dark),
         book: Some(Book::new(
             "caps".into(),
             "Caps".into(),
@@ -407,19 +440,19 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
         .unwrap();
     assert!(
         layout
-            .paragraphs
+            .runs
             .iter()
-            .flatten()
+            .map(|r| &r.paragraph)
             .any(|p| p.style.weight == 440 && p.style.small_caps),
         "Dark body with small caps should be prepared at weight 440"
     );
     assert!(
         layout
-            .paragraphs
+            .runs
             .iter()
-            .flatten()
-            .any(|p| { !p.style.small_caps && p.spans.iter().any(|s| s.style.small_caps) }),
-        "a normal paragraph should keep a small-caps span for the height check"
+            .map(|r| &r.paragraph)
+            .any(|p| !p.style.small_caps && p.text.contains("MRS SAVILLE")),
+        "a normal paragraph should draw its small-caps span for the height check"
     );
     let page = &layout.pages[0];
     let mut text_items = 0usize;
@@ -450,7 +483,7 @@ fn lazy_book_loads_only_requested_chapters_and_estimates_progress() {
     // DoD Q3, N5: opening a book parses only the active chapter and computes progress from sizes.
     let loaded_calls = Rc::new(Cell::new(0usize));
     let calls = Rc::clone(&loaded_calls);
-    let loader = ChapterLoader(Rc::new(move |idx: usize| {
+    let loader = ChapterLoader(Rc::new(move |idx: usize, _| {
         calls.set(calls.get() + 1);
         let xhtml = format!(
             r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch {idx}</title></head><body><p>Body {idx}</p></body></html>"#
@@ -471,4 +504,13 @@ fn lazy_book_loads_only_requested_chapters_and_estimates_progress() {
     let _cached = book.chapter(0).unwrap();
     assert_eq!(loaded_calls.get(), 1, "second read hits chapter cache");
     assert_eq!(book.progress(), 0.0);
+
+    // DoD Q2: the chapter a turn leads to is laid out once the page has been still for a moment.
+    let settings = State::default().page_settings(384.0, 853.0, 24.0, 24.0, false);
+    let layout = book.layout(0, &settings).unwrap();
+    assert_eq!(book.get_ready(&layout, &settings, 1_000), Some(1_400));
+    assert_eq!(book.get_ready(&layout, &settings, 1_399), Some(1_400));
+    assert_eq!(loaded_calls.get(), 1, "the next chapter came too early");
+    assert_eq!(book.get_ready(&layout, &settings, 1_400), None);
+    assert_eq!(loaded_calls.get(), 2, "the next chapter isn't ready");
 }

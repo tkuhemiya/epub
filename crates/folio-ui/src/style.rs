@@ -15,3 +15,16 @@ pub const STAT: TextStyle = TextStyle::new(24.0, 600.0).features("'tnum' 1");
 pub fn color(c: Rgb) -> Color {
     Color::srgb_u8(c.0, c.1, c.2)
 }
+
+/// A channel from 0.0 to 1.0 as a byte.
+pub fn channel(v: f32) -> u8 {
+    let goal = v.clamp(0.0, 1.0) * 255.0 - 0.5;
+    (0..=u8::MAX)
+        .find(|&b| f32::from(b) >= goal)
+        .unwrap_or(u8::MAX)
+}
+
+/// The colour that multiplies each channel by `m`.
+pub fn multiplier([r, g, b]: [f32; 3]) -> Color {
+    Color::srgb_u8(channel(r), channel(g), channel(b))
+}

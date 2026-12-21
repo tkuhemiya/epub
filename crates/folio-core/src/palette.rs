@@ -26,6 +26,45 @@ impl Rgb {
     }
 }
 
+impl Rgb {
+    /// `RRGGBB`, for settings files and the colour fields.
+    #[must_use]
+    pub fn hex(self) -> String {
+        format!("{:02X}{:02X}{:02X}", self.0, self.1, self.2)
+    }
+
+    /// Reads `RRGGBB` or `#RRGGBB`.
+    #[must_use]
+    pub fn from_hex(text: &str) -> Option<Self> {
+        let hex = text.trim().trim_start_matches('#');
+        if hex.len() != 6 || !hex.is_ascii() {
+            return None;
+        }
+        let part = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+        Some(Self(part(0)?, part(2)?, part(4)?))
+    }
+
+    /// This colour moved `amount` of the way (0.0 to 1.0) towards another.
+    #[must_use]
+    pub fn mix(self, other: Self, amount: f32) -> Self {
+        let step = |a: u8, b: u8| {
+            let x = f32::from(a) + (f32::from(b) - f32::from(a)) * amount.clamp(0.0, 1.0);
+            (0..=u8::MAX)
+                .min_by(|p, q| {
+                    (f32::from(*p) - x)
+                        .abs()
+                        .total_cmp(&(f32::from(*q) - x).abs())
+                })
+                .unwrap_or(a)
+        };
+        Self(
+            step(self.0, other.0),
+            step(self.1, other.1),
+            step(self.2, other.2),
+        )
+    }
+}
+
 /// Text and page colours for one theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
@@ -66,6 +105,26 @@ impl Palette {
         page: Rgb(0x00, 0x00, 0x00),
         muted: Rgb(0x9A, 0x88, 0x70),
     };
+
+    /// Below this, a custom theme warns that text is hard to read (V3).
+    pub const LOW_CONTRAST: f32 = 4.5;
+
+    /// A theme from the reader's own text and page colours (V2). Muted ink sits a quarter of the
+    /// way towards the page, so it stays readable whenever the text is.
+    #[must_use]
+    pub fn custom(text: Rgb, page: Rgb) -> Self {
+        Self {
+            text,
+            page,
+            muted: text.mix(page, 0.25),
+        }
+    }
+
+    /// True when body text is under 4.5:1 (V3).
+    #[must_use]
+    pub fn low_contrast(self) -> bool {
+        self.contrast() < Self::LOW_CONTRAST
+    }
 
     pub fn contrast(self) -> f32 {
         self.text.contrast(self.page)
@@ -114,6 +173,8 @@ pub enum ThemeMode {
     Sepia,
     Dark,
     Night,
+    /// The reader's own colours (V2).
+    Custom(Palette),
 }
 
 impl ThemeMode {
@@ -124,6 +185,7 @@ impl ThemeMode {
             Self::Sepia => Palette::SEPIA,
             Self::Dark => Palette::DARK,
             Self::Night => Palette::NIGHT,
+            Self::Custom(p) => p,
         }
     }
 
@@ -135,6 +197,7 @@ impl ThemeMode {
             Self::Sepia => "sepia",
             Self::Dark => "dark",
             Self::Night => "night",
+            Self::Custom(_) => "custom",
         }
     }
 
@@ -145,7 +208,7 @@ impl ThemeMode {
             "sepia" => Some(Self::Sepia),
             "dark" => Some(Self::Dark),
             "night" => Some(Self::Night),
-            _ => None,
+            _ => None, // custom themes carry colours: see `settings`
         }
     }
 }
@@ -212,5 +275,23 @@ mod tests {
             assert_eq!(ThemeMode::from_id(mode.id()), Some(mode));
         }
         assert_eq!(ThemeMode::from_id("nope"), None);
+    }
+
+    // DoD V2, V3
+    #[test]
+    fn a_custom_theme_warns_when_its_text_is_hard_to_read() {
+        let good = Palette::custom(Rgb(0x20, 0x30, 0x20), Rgb(0xE8, 0xF0, 0xE0));
+        assert!(!good.low_contrast());
+        let bad = Palette::custom(Rgb(0x90, 0x90, 0x90), Rgb(0xC0, 0xC0, 0xC0));
+        assert!(bad.low_contrast());
+    }
+
+    #[test]
+    fn hex_colours_round_trip() {
+        let c = Rgb(0x1A, 0xF0, 0x07);
+        assert_eq!(Rgb::from_hex(&c.hex()), Some(c));
+        assert_eq!(Rgb::from_hex("#1af007"), Some(c));
+        assert_eq!(Rgb::from_hex("1af0"), None);
+        assert_eq!(Rgb::from_hex("ééé"), None);
     }
 }

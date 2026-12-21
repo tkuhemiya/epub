@@ -13,7 +13,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use folio_doc::Styling;
 use folio_epub::Epub;
 use folio_layout::paginate;
-use folio_library::{BookMeta, Library, load_chapter};
+use folio_library::{BookMeta, Library, Standing, load_chapter};
 use folio_ui::{RuneMeasure, State, measuring_fonts};
 use serde_json::{Value, json};
 
@@ -73,7 +73,7 @@ fn open_lazy_epub<R: Read + Seek>(
     let _layout = paginate(
         &ch,
         settings,
-        &mut RuneMeasure(settings.typography.face),
+        &mut RuneMeasure::new(settings.typography.face),
         &|p| {
             imgs.get(p).map(|&(w, h)| {
                 (
@@ -89,6 +89,7 @@ fn open_lazy_epub<R: Read + Seek>(
         author,
         opened_at: 0,
         percent: 0,
+        standing: Standing::default(),
     })
     .map_err(|e| e.to_string())?;
     lib.set_last(id).map_err(|e| e.to_string())?;

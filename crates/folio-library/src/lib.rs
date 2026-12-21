@@ -8,10 +8,14 @@
 //!
 //! - `books/<id>.epub`: the private copy.
 //! - `positions/<id>`: `chapter block byte`, replaced atomically on every page turn.
-//! - `prefs`: `theme face`, replaced atomically like positions, so theme and type survive a relaunch.
-//! - `reading-log`: one line per page read (R1), appended.
+//! - `prefs`: every setting, as text the app understands, replaced atomically like positions.
+//! - `looks/<id>`, `highlights/<id>`: a book's own look and its highlights, likewise.
+//! - `meta/<id>`: what the home screen shows of a book, and `covers/<id>` its picture.
+//! - `fonts/<id>`: fonts the reader added.
+//! - `reading-log`, `log-settings`, `friction-log`: see `log.rs`.
 //! - `last`: the id of the book opened most recently, so the app reopens it.
 
+mod backup;
 mod images;
 mod load;
 mod log;
@@ -24,8 +28,8 @@ use std::path::{Path, PathBuf};
 
 pub use images::image_size;
 pub use load::{LoadedBook, load, load_chapter, load_epub};
-pub use log::LoggedPage;
-pub use meta::BookMeta;
+pub use log::{LoggedFriction, LoggedPage};
+pub use meta::{BookMeta, Standing};
 pub use sha256::sha256_hex;
 
 /// A saved reading position: chapter (spine index), block and byte in that chapter.
@@ -111,23 +115,86 @@ impl Library {
         (!id.is_empty() && self.book_path(id).exists()).then(|| id.to_owned())
     }
 
-    /// Saves the reader's theme and typeface. Replaced in one rename, like positions.
+    /// Saves the settings text. Replaced in one rename, like positions.
     ///
     /// # Errors
     /// When the file can't be written.
-    pub fn save_prefs(&self, theme: &str, face: &str) -> io::Result<()> {
-        let line = format!("{theme} {face}\n");
-        write_atomic(&self.root.join("prefs"), line.as_bytes())
+    pub fn save_prefs(&self, text: &str) -> io::Result<()> {
+        write_atomic(&self.root.join("prefs"), text.as_bytes())
     }
 
-    /// The saved theme and typeface ids, if any.
+    /// The saved settings text, if any.
     #[must_use]
-    pub fn prefs(&self) -> Option<(String, String)> {
-        let text = fs::read_to_string(self.root.join("prefs")).ok()?;
-        let mut parts = text.split_whitespace().map(str::to_owned);
-        let theme = parts.next()?;
-        let face = parts.next()?;
-        Some((theme, face))
+    pub fn prefs(&self) -> Option<String> {
+        fs::read_to_string(self.root.join("prefs")).ok()
+    }
+
+    /// Saves book `id`'s own look, or forgets it.
+    ///
+    /// # Errors
+    /// When the file can't be written or removed.
+    pub fn save_look(&self, id: &str, text: Option<&str>) -> io::Result<()> {
+        self.save_or_remove("looks", id, text)
+    }
+
+    #[must_use]
+    pub fn look(&self, id: &str) -> Option<String> {
+        fs::read_to_string(self.root.join("looks").join(id)).ok()
+    }
+
+    /// Saves book `id`'s highlights (DoD H2), or forgets them.
+    ///
+    /// # Errors
+    /// When the file can't be written or removed.
+    pub fn save_highlights(&self, id: &str, text: Option<&str>) -> io::Result<()> {
+        self.save_or_remove("highlights", id, text)
+    }
+
+    #[must_use]
+    pub fn highlights(&self, id: &str) -> Option<String> {
+        fs::read_to_string(self.root.join("highlights").join(id)).ok()
+    }
+
+    fn save_or_remove(&self, kind: &str, id: &str, text: Option<&str>) -> io::Result<()> {
+        let path = self.root.join(kind).join(id);
+        match text {
+            Some(text) => write_atomic(&path, text.as_bytes()),
+            None if path.exists() => fs::remove_file(path),
+            None => Ok(()),
+        }
+    }
+
+    /// Keeps a font file and returns its id, the same for the same bytes (DoD T11).
+    ///
+    /// # Errors
+    /// When the copy can't be written.
+    pub fn add_font(&self, bytes: &[u8]) -> io::Result<String> {
+        let hash = sha256_hex(bytes);
+        let id = format!("font-{}", hash.get(..16).unwrap_or(&hash));
+        let path = self.root.join("fonts").join(&id);
+        if !path.exists() {
+            write_atomic(&path, bytes)?;
+        }
+        Ok(id)
+    }
+
+    /// Every font kept, as id and bytes.
+    #[must_use]
+    pub fn fonts(&self) -> Vec<(String, Vec<u8>)> {
+        let mut fonts: Vec<_> = fs::read_dir(self.root.join("fonts"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let id = e.file_name().to_str()?.to_owned();
+                if !id.starts_with("font-") {
+                    return None;
+                }
+                Some((id, fs::read(e.path()).ok()?))
+            })
+            .collect();
+        fonts.sort();
+        fonts
     }
 
     /// The saved position in book `id`, if any.

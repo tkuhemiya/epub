@@ -82,9 +82,12 @@ dependencies = [
  "folio-core",
  "folio-doc",
  "folio-epub",
+ "folio-layout",
  "folio-library",
  "folio-ui",
  "rune",
+ "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -125,7 +128,6 @@ version = "0.1.0"
 dependencies = [
  "folio-core",
  "folio-doc",
- "rune-justify",
 ]
 
 [[package]]

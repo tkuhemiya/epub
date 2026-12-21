@@ -5,7 +5,7 @@ Status: draft v0.3, 2026-12-21. This document says what the app must do and how 
 **Goal:** the best app for reading EPUB books on Android over long sessions: comfortable on the eyes, easy to stay absorbed in, and good at showing you how much you read.
 
 **Decided (v0.3):**
-- Device: **Samsung Galaxy S24 FE** (6.7" OLED, 1080×2340, ≈385 ppi, adaptive 60–120 Hz). All acceptance checks run on it.
+- Device: **Samsung Galaxy S24 FE** (6.7" OLED, 1080×2340, ≈385 ppi, adaptive 60–120 Hz) is the phone Folio is designed for. v1's acceptance checks run on the **Galaxy A12** (SM-A125F) kept for testing (owner's decision, 2026-12-22).
 - Books: **English-only EPUB files** kept in the phone's folders. Tapping one in Samsung My Files opens it straight into the book.
 - Personal app, **local only**: no accounts, no sync, no Play Store.
 - **Rune for everything**, including the book renderer. Readium, KOReader's crengine and Rune live in `~/code/OSS/` for reference.
@@ -220,7 +220,7 @@ Not building: RSVP / Spritz speed reading (hurts comprehension, reduces blinking
 
 A feature is done when:
 
-1. Its acceptance check passes **on your Galaxy S24 FE**, and its rendering snapshot tests pass headless (Q6).
+1. Its acceptance check passes **on the test phone** (Galaxy A12), and its rendering snapshot tests pass headless (Q6).
 2. It works in Light, Dark, Sepia and OLED Black, with the blue-light filter on and off, and in portrait and landscape.
 3. It doesn't break page stability (N3), position restore (N4) or zero idle redraws (Q1). These are regression-tested on every change.
 4. It works with no network.

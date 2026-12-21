@@ -3,5 +3,6 @@
 *.png
 !docs/**/*.png
 !apps/folio/res/**/*.png
+!apps/folio/snapshots/*.png
 .DS_Store
 /corpus

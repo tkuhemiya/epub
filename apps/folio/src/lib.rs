@@ -1,88 +1,30 @@
 //! Wires folio-ui into a Rune app. Android loads this as `libfolio.so`; `main.rs` runs it on desktop.
 
 mod chrome;
+mod export;
+mod fixture;
+mod later;
 mod open;
+mod scenes;
+mod shelf;
+#[cfg(feature = "touch-trace")]
+mod trace;
 
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use folio_core::{Align, Face, ThemeMode};
-use folio_doc::Position;
-use folio_ui::{Shelf, Spot, State};
-use rune::{App, AppSpec, Cx, El};
+use folio_ui::{Shelf, State};
+use rune::{App, AppSpec, Compositor, Cx, El, Frame, Tx};
 
 pub use open::{library, local_path, open_bytes, open_path};
 
 /// Logical size of a Galaxy S24 FE screen in dp, used for the desktop window and snapshots.
 pub const S24_FE: (f32, f32) = (412.0, 892.0);
 
-/// The book reading scenes open: `FOLIO_BOOK`, or a corpus book when run from the repo.
-const SCENE_BOOK: &str = "corpus/se-frankenstein.epub";
-/// "Letter I" in the Standard Ebooks Frankenstein: a heading, then body text.
-const SCENE_CHAPTER: usize = 7;
-
 pub fn spec() -> AppSpec<State> {
     AppSpec {
-        scenes: &[
-            ("light", |s| s.theme = ThemeMode::Light),
-            ("dark", |s| s.theme = ThemeMode::Dark),
-            ("sepia", |s| s.theme = ThemeMode::Sepia),
-            ("night", |s| s.theme = ThemeMode::Night),
-            ("opened", |s| {
-                s.open_url("content://media/external/file/42/book.epub");
-            }),
-            ("library", |s| {
-                s.theme = ThemeMode::Dark;
-                s.library = vec![
-                    folio_ui::LibraryBook {
-                        id: "alice".into(),
-                        title: "Alice's Adventures in Wonderland".into(),
-                        author: "Lewis Carroll".into(),
-                        percent: 12,
-                    },
-                    folio_ui::LibraryBook {
-                        id: "pride".into(),
-                        title: "Pride and Prejudice".into(),
-                        author: "Jane Austen".into(),
-                        percent: 0,
-                    },
-                ];
-            }),
-            ("reading-light", |s| reading_scene(s, ThemeMode::Light, 0)),
-            ("reading-dark", |s| reading_scene(s, ThemeMode::Dark, 0)),
-            ("reading-sepia", |s| reading_scene(s, ThemeMode::Sepia, 0)),
-            ("reading-night", |s| reading_scene(s, ThemeMode::Night, 0)),
-            ("reading-page2", |s| reading_scene(s, ThemeMode::Light, 1)),
-            ("reading-justified", |s| {
-                s.typography.align = Align::Justify;
-                reading_scene(s, ThemeMode::Light, 0);
-            }),
-            ("reading-images", |s| {
-                // An illustrated Gutenberg edition: a plate, its caption, then text.
-                book_scene(s, "corpus/pg-pride-and-prejudice.epub", 2);
-            }),
-            ("reading-cover", |s| {
-                book_scene(s, "corpus/pg-alice.epub", 0);
-            }),
-            ("reading-menu", |s| {
-                reading_scene(s, ThemeMode::Light, 0);
-                s.menu = true;
-            }),
-            ("reading-menu-night", |s| {
-                reading_scene(s, ThemeMode::Night, 0);
-                s.menu = true;
-            }),
-            ("activity", |s| activity_scene(s, ThemeMode::Light)),
-            ("activity-dark", |s| activity_scene(s, ThemeMode::Dark)),
-            ("activity-night", |s| activity_scene(s, ThemeMode::Night)),
-            ("face-literata", |s| face_scene(s, Face::Literata)),
-            ("face-source-serif", |s| face_scene(s, Face::SourceSerif)),
-            ("face-garamond", |s| face_scene(s, Face::Garamond)),
-            ("face-source-sans", |s| face_scene(s, Face::SourceSans)),
-            ("face-inter", |s| face_scene(s, Face::Inter)),
-            ("face-atkinson", |s| face_scene(s, Face::Atkinson)),
-        ],
+        scenes: scenes::ALL,
         fonts: folio_ui::FONTS,
         families: folio_ui::FAMILIES,
         setup: Some(folio_ui::setup),
@@ -91,7 +33,7 @@ pub fn spec() -> AppSpec<State> {
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
-    chrome::frame(s.reading_chrome(), chrome::now_ms());
+    chrome::follow(s);
     folio_ui::view(s, cx)
 }
 
@@ -100,14 +42,15 @@ fn init() -> State {
     let mut s = State::default();
     let library = library();
     if let Some(lib) = &library {
-        let shelf = open::LibraryShelf::new(lib.clone());
-        // Snapshots pick their own theme and face; a leftover prefs file must not tint them.
-        if !rune::is_headless()
-            && let Some((theme, typography)) = shelf.prefs()
-        {
-            s.apply_prefs(theme, typography);
+        let shelf = Rc::new(shelf::LibraryShelf::new(lib.clone()));
+        s.shelf = Some(shelf.clone());
+        // Snapshots pick their own look; leftover settings must not tint them.
+        if !rune::is_headless() {
+            s.load_fonts();
+            if let Some(prefs) = shelf.settings() {
+                s.apply_prefs(prefs);
+            }
         }
-        s.shelf = Some(Rc::new(shelf));
         s.refresh_library();
     }
     let arg = rune::extra_args()
@@ -128,85 +71,26 @@ fn init() -> State {
         // and scripted runs skip this so they never show the user's own library.
         let _home_instead = open_path(&mut s, Some(lib), &lib.book_path(&id));
     }
-    chrome::frame(s.reading_chrome(), chrome::now_ms());
+    chrome::follow(&s);
     s
 }
 
-fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
-    s.theme = theme;
-    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0, false);
-    let path = std::env::var("FOLIO_BOOK").unwrap_or_else(|_| SCENE_BOOK.to_owned());
-    if open_path(s, None, Path::new(&path)).is_ok()
-        && let Some(book) = &mut s.book
-    {
-        let chapter = SCENE_CHAPTER.min(book.chapter_count().saturating_sub(1));
-        book.at = Spot {
-            chapter,
-            pos: Position::default(),
-        };
-        if turns > 0 {
-            let start = book
-                .layout(chapter, &settings)
-                .and_then(|l| l.pages.get(turns).map(|p| p.start));
-            book.at.pos = start.unwrap_or_default();
+/// Something Android passed on that isn't a book: a volume key (DoD I2), or a no.
+fn told(s: &mut State, what: &str, tx: &mut Tx) {
+    let up_is_forward = s.prefs.controls.volume_inverted;
+    match what {
+        "volume-up" => s.turn_by_key(up_is_forward, tx),
+        "volume-down" => s.turn_by_key(!up_is_forward, tx),
+        "quiet-refused" => {
+            s.prefs.quiet.on = false;
+            s.open_error = Some(
+                "To silence notifications, allow Folio under Do Not Disturb access.".to_owned(),
+            );
         }
-    }
-}
-
-/// The activity screen over a made-up year of reading, the same on every run (DoD P1).
-fn activity_scene(s: &mut State, theme: ThemeMode) {
-    use folio_core::{History, PageRead};
-    s.theme = theme;
-    // 2026-12-21. Reading most evenings, more at weekends, a two-week gap in spring.
-    let today = 20_808;
-    let mut reads = Vec::new();
-    let mut seed: u32 = 7;
-    for day in (today - 364)..=today {
-        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-        let roll = (seed >> 16) % 100;
-        let gap = (today - 270..today - 256).contains(&day);
-        if gap || roll < 22 {
-            continue;
+        "no-dictionary" => {
+            s.open_error = Some("No app on this phone looks words up.".to_owned());
         }
-        let weekend = matches!(folio_core::weekday(day), 0 | 6);
-        let pages = 4 + roll % 18 + if weekend { 14 } else { 0 };
-        for p in 0..pages {
-            reads.push(PageRead {
-                at: day * 86_400 + 19 * 3600 + i64::from(p) * 90,
-                offset: 0,
-                dwell_secs: 70 + (roll % 5) * 10,
-                words: 260,
-                book: "frankenstein".into(),
-                title: if day % 40 < 20 {
-                    "Frankenstein"
-                } else {
-                    "Middlemarch"
-                }
-                .into(),
-            });
-        }
-    }
-    s.activity = Some(folio_ui::Activity {
-        history: History::new(&reads, today),
-        selected: Some(today - 2),
-    });
-}
-
-/// The reading scene in one face (DoD T3, T11).
-fn face_scene(s: &mut State, face: Face) {
-    s.typography.face = face;
-    reading_scene(s, ThemeMode::Light, 0);
-}
-
-fn book_scene(s: &mut State, path: &str, chapter: usize) {
-    s.theme = ThemeMode::Light;
-    if open_path(s, None, Path::new(path)).is_ok()
-        && let Some(book) = &mut s.book
-    {
-        book.at = Spot {
-            chapter: chapter.min(book.chapter_count().saturating_sub(1)),
-            pos: Position::default(),
-        };
+        _ => {}
     }
 }
 
@@ -237,15 +121,41 @@ fn apply_open_error(s: &mut State, msg: String) {
     s.open_error = Some(msg);
 }
 
+/// Draws every frame whole. Rune redraws only what changed, and scrolls by copying what it already
+/// drew; on the Galaxy A12 (`PowerVR` GE8320, Vulkan) the copy never lands, so a scrolled list kept
+/// showing its old rows. Rune drops both shortcuts for an app that composes its own frames.
+struct WholeFrames;
+
+impl Compositor<State> for WholeFrames {
+    fn render(&mut self, frame: &mut Frame<'_, State>) {
+        frame.draw_ui();
+    }
+
+    /// Nothing here but the UI, so a frame that would look the same is still never drawn (Q1).
+    fn draws_own(&self) -> bool {
+        false
+    }
+}
+
 pub fn start() {
-    App::new(spec())
-        .settle_ready(Duration::from_secs(5), |s: &State| {
-            s.book.as_ref().is_none_or(folio_ui::Book::images_ready)
-        })
-        .on_open_url(|s, url, _| {
+    let mut app = App::new(spec());
+    if cfg!(target_os = "android") {
+        app = app.compositor(WholeFrames);
+    }
+    #[cfg(feature = "touch-trace")]
+    {
+        app = trace::touches(app);
+    }
+    app.settle_ready(Duration::from_secs(5), |s: &State| {
+        s.book.as_ref().is_none_or(folio_ui::Book::images_ready)
+    })
+    .on_open_url(|s, url, tx| match url.strip_prefix("folio:") {
+        Some(what) => told(s, what, tx),
+        None => {
             let _shown_on_home = open_or_note(s, url);
-        })
-        .run();
+        }
+    })
+    .run();
 }
 
 rune::android_main!(start);

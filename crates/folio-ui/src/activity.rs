@@ -2,7 +2,7 @@
 //! (DoD P1, P2, P3). One square a day, shaded by your own quartiles; tap or drag across the year
 //! to read a day's minutes, pages and books.
 
-use folio_core::{History, Shade, weekday};
+use folio_core::{History, Shade, ShadeScale, weekday};
 use rune::tok::TextStyle;
 use rune::{BackGestureEvent, Color, Cx, Drag, El, Icon, LocalTime, Tx, col, el, icon, row, text};
 
@@ -30,6 +30,8 @@ pub struct Activity {
     pub history: History,
     /// The day being read off the chart, as days since 1970-01-01.
     pub selected: Option<i64>,
+    /// The same thresholds for everyone, instead of your own quartiles (P2).
+    pub fixed: bool,
 }
 
 impl Activity {
@@ -109,7 +111,7 @@ fn at(i: i64) -> f32 {
 }
 
 pub fn view(s: &State, a: &Activity, cx: &mut Cx<State>) -> El {
-    let palette = s.theme.palette(cx.system_dark());
+    let palette = s.look.theme.palette(cx.system_dark());
     let ink = color(palette.text);
     let muted = color(palette.muted);
     let (width, _) = cx.window_size();
@@ -233,7 +235,11 @@ fn place(week: i64, step: f32) -> (f32, f32) {
 /// half-year. Tap or drag across it to read a day.
 fn grid(a: &Activity, step: f32, ink: Color, muted: Color) -> El {
     let cell = (step - GAP).max(1.0);
-    let scale = a.history.scale();
+    let scale = if a.fixed {
+        ShadeScale::FIXED
+    } else {
+        a.history.scale()
+    };
     let height = row_top(1, step) + 7.0 * step;
     let mut grid = el()
         .key("year-grid")

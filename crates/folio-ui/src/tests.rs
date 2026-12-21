@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use folio_core::ThemeMode;
+use folio_core::{Look, ThemeMode};
 use rune::{Env, Runtime};
 
 use crate::{Book, Shelf, Spot, State, view};
@@ -41,7 +41,10 @@ fn every_theme_renders() {
     ] {
         let rt = runtime(
             State {
-                theme,
+                look: Look {
+                    theme,
+                    ..Look::default()
+                },
                 ..State::default()
             },
             false,
@@ -180,12 +183,14 @@ fn home_library_cards_reopen_books() {
             title: "Alice's Adventures in Wonderland".into(),
             author: "Lewis Carroll".into(),
             percent: 12,
+            ..crate::LibraryBook::default()
         },
         crate::LibraryBook {
             id: "pride".into(),
             title: "Pride and Prejudice".into(),
             author: "Jane Austen".into(),
             percent: 0,
+            ..crate::LibraryBook::default()
         },
     ];
     let mut state = State {

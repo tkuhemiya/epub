@@ -5,11 +5,11 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use folio_core::{History, PageRead, ThemeMode};
+use folio_core::{History, Look, PageRead, ThemeMode};
 use folio_doc::{Styling, parse_chapter};
 use rune::{BackGestureEvent, Env, Runtime};
 
-use crate::{Book, Shelf, Spot, State, view};
+use crate::{Book, PageSeen, Shelf, Spot, State, view};
 
 const TODAY: i64 = 20_000;
 
@@ -21,10 +21,10 @@ struct Log {
 
 impl Shelf for Log {
     fn save_spot(&self, _book: &str, _spot: Spot) {}
-    fn page_read(&self, book: &str, title: &str, words: u32) {
+    fn page_read(&self, page: &PageSeen) {
         self.reads
             .borrow_mut()
-            .push((book.to_owned(), title.to_owned(), words));
+            .push((page.book.clone(), page.title.clone(), page.words));
     }
     fn history(&self) -> Option<History> {
         self.history.clone()
@@ -63,7 +63,10 @@ fn book() -> Book {
 
 fn runtime(log: Rc<Log>) -> Runtime<State> {
     let state = State {
-        theme: ThemeMode::Light,
+        look: Look {
+            theme: ThemeMode::Light,
+            ..Look::default()
+        },
         book: Some(book()),
         shelf: Some(log),
         ..State::default()
@@ -234,7 +237,10 @@ fn back_closes_overlays_before_leaving_the_app() {
 #[test]
 fn the_activity_header_fits_a_narrow_phone() {
     let mut state = State {
-        theme: ThemeMode::Dark,
+        look: Look {
+            theme: ThemeMode::Dark,
+            ..Look::default()
+        },
         book: Some(book()),
         shelf: Some(Rc::new(Log::default())),
         ..State::default()
