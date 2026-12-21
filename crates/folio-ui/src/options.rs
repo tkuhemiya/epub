@@ -56,14 +56,14 @@ fn touch(c: &Controls, p: Paint) -> El {
     }
     group("Turning pages", p)
         .child(stepper(
-            "back-share",
-            "Width of the back zone",
-            format!("{:.0}%", c.back_share * 100.0),
+            "side-share",
+            "Side width for turning",
+            format!("{:.0}%", c.side_share * 100.0),
             p,
             |s, by| {
                 s.adjust(|p| {
-                    let (lo, hi) = Controls::BACK_RANGE;
-                    p.controls.back_share = (p.controls.back_share + by * 0.05).clamp(lo, hi);
+                    let (lo, hi) = Controls::SIDE_RANGE;
+                    p.controls.side_share = (p.controls.side_share + by * 0.05).clamp(lo, hi);
                 });
             },
         ))
@@ -93,7 +93,7 @@ fn touch(c: &Controls, p: Paint) -> El {
                 ),
                 (
                     "show-progress",
-                    "Progress line under the page",
+                    "Progress and page number",
                     c.show_progress,
                     |p| p.controls.show_progress = !p.controls.show_progress,
                 ),

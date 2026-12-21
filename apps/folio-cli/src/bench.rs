@@ -134,7 +134,7 @@ fn measure_reflow(chapter: &folio_doc::Chapter, base: &State) -> Value {
         s.look.theme = theme;
         s.look.typography = base.look.typography;
         s.look.typography.face = face;
-        let settings = s.page_settings(w, h, 0.0, 0.0, theme == ThemeMode::Dark);
+        let settings = s.page_settings(w, h, 0.0, 0.0);
         let t0 = Instant::now();
         let layout = paginate(
             chapter,
@@ -264,7 +264,7 @@ fn run_load_and_paginate(epub_path: &str) -> Result<(Value, u64, u64), String> {
     let (blocks, chars, words, svg_refs) = book_stats(&loaded);
 
     let state = State::default();
-    let s24 = state.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let s24 = state.page_settings(412.0, 892.0, 0.0, 0.0);
     let (pages_s24, mut ragged_times) = paginate_book(&loaded.chapters, &s24);
     let ragged_total_ms: f64 = ragged_times.iter().copied().sum();
     let first_chapter_ms = ragged_times.first().copied().unwrap_or(0.0);
@@ -276,7 +276,7 @@ fn run_load_and_paginate(epub_path: &str) -> Result<(Value, u64, u64), String> {
 
     let mut just_state = State::default();
     just_state.look.typography.align = Align::Justify;
-    let mut s24_just = just_state.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let mut s24_just = just_state.page_settings(412.0, 892.0, 0.0, 0.0);
     // Hyphenated, as an English book is (DoD T8).
     s24_just.language = Some(English::American);
     let (pages_just, mut just_times) = paginate_book(&loaded.chapters, &s24_just);

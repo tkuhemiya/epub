@@ -122,7 +122,7 @@ pub struct Typography {
     pub letter_spacing_em: f32,
     pub word_spacing_em: f32,
     pub bionic: bool,
-    /// Optical body weight. Dark and Night use 440 so light ink doesn't look thin (V4).
+    /// Body weight, the same in every theme so a theme never moves the text (V4).
     pub body_weight: u16,
 }
 

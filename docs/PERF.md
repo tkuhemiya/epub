@@ -68,7 +68,7 @@ Feature & counter caveats:
 | `stress-heavy.epub` | 16.3 MB | 25 | 2,642 | 206,397 | 17.82 ms | 127.62 ms | 238.01 ms | 3,432.3 / 141.0 / 145.7 ms (1,346 p) | 4,023.1 / 166.2 / 190.0 ms (1,332 p) | 69.5 MB | **0 KB** |
 
 Reflow latency on `stress-heavy.epub` chapter 0 (~57–63 pages):
-- `theme_dark` (DoD V4 bumps size & weight): **133.45 ms** (cold shaping at new size/weight)
+- `theme_dark`: **133.45 ms** (cold shaping at new size/weight; since 2026-12-22 a theme changes only colours, so nothing is laid out again)
 - `rotate_landscape` (`892x412`): **132.06 ms**
 - `face_source_serif`: **143.26 ms**
 - **`narrow_384dp` (warm shaping cache): `3.93 ms` (34x faster!)**
@@ -131,7 +131,22 @@ The target is 50 ms, so this misses by one refresh of a 60 Hz screen. A turn cos
 
 Four of 15 swipes had no display time from the driver and are left out of the figures.
 
-A still page drew 0 frames in 30 s on the same build (Q1).
+With the page number and the blurred menu added (same day): taps 63.9 / 64.7 / 114.1 ms, swipes 47.6 / 64.2 ms, all p95 **64.7 ms**. Nothing lost, still one refresh short.
+
+### Still page (DoD Q1)
+
+A turn draws about 20 frames, the page number's fade draws the rest up to 2.5 s later, and then the page is still: **0 frames in 40 s**. This is counted on the reading surface. Earlier figures here came from `gfxinfo`, which sees only the window around that surface (1 frame for a turn that drew 21), so `perf-android.sh idle` now asks SurfaceFlinger.
+
+### Menu over a blurred page
+
+Three openings and closings of the menu on the A12, 2026-12-22, intervals between frames:
+
+| Build | Mean | p50 | p95 | Max |
+|---|---:|---:|---:|---:|
+| No blur, tinted pane over the page | 19.6 ms | 16.7 ms | 33.3 ms | 34 ms |
+| Blur growing over 0.16 s, tinted pane | 34.2 ms | 33.3 ms | 83.3 ms | 117 ms |
+| Blur at once, tinted pane | 29.0 ms | 33.3 ms | 33.6 ms | 50 ms |
+| **Blur at once, the page itself fainter (no pane)** | **18.4 ms** | **16.7 ms** | 33.4 ms | 34 ms |
 
 ### CPU breakdown (`/proc/<pid>/stat`, 8-core device)
 - Idle (10 s) & Background (5 s): **`0.00 s` (`0.0%` of 1 core)**.
@@ -160,7 +175,7 @@ A still page drew 0 frames in 30 s on the same build (Q1).
 
 ## Top bottlenecks & prioritized next optimizations
 
-1. **Menu `backdrop_blur(6.0)` scrim (`crates/folio-ui/src/reader.rs`):** 37.0% dropped frames / `62.87 ms` p95 pipeline latency on PowerVR GE8320, and 6.8x slower headless wall time. Replace with a translucent scrim (or lower-cost blur / cached snapshot) to stay well under `8.33 ms` on mobile GPUs.
+1. **Menu blur: fixed.** `backdrop_blur(6.0)` over the page dropped 37.0% of frames on the PowerVR GE8320 (and that driver never made the copy it needs). The page's own layer now blurs once and is reused, with no pane over it: see "Menu over a blurred page".
 2. **Cold text shaping & synchronous full-chapter pagination on main thread (`crates/folio-ui/src/book.rs`):** `133–620 ms` cold (vs `3.93 ms` warm). Paginate only the visible page window synchronously or move full-chapter pagination off the UI thread (DoD Q3), and pre-warm the active face.
 3. **First-turn animation spike (`156.7 ms` in Rune headless trace):** Investigate shader/pipeline warmup or transition initialization so the very first turn matches subsequent turns (`~1.0–4.4 ms`).
 4. **GL texture/atlas retention on close (`~45 MB` on Home):** Add a memory-pressure/on-close eviction hook once Rune exposes one.

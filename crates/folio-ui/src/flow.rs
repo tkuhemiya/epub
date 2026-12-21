@@ -58,8 +58,8 @@ struct Hit {
 }
 
 impl State {
-    /// DoD I1: the back zone goes back, the centre opens the menu, the rest goes forward. Links
-    /// and highlights under the finger come first.
+    /// DoD I1: the sides turn the page; the middle and the foot open the menu. Links and
+    /// highlights under the finger come first.
     pub fn tap(&mut self, x: f32, y: f32) {
         self.open_error = None;
         if self.menu || self.panel.is_some() || self.popup.is_some() || self.note.is_some() {
@@ -73,9 +73,9 @@ impl State {
         let Some(settings) = self.book.as_ref().and_then(Book::last_settings) else {
             return;
         };
-        let (w, h) = (settings.geometry.width, settings.geometry.height);
-        // The strip under the text, where the progress bar is, opens the menu.
-        let strip = y > h - settings.geometry.inset_bottom;
+        let page = settings.geometry;
+        // Under the text, where the progress bar is.
+        let strip = y > page.height - page.inset_bottom;
         if !strip && let Some(hit) = self.hit(x, y, &settings) {
             if let Some((link, noteref, text)) = hit.link {
                 self.follow(&link, noteref, &text);
@@ -85,22 +85,14 @@ impl State {
                 return;
             }
         }
-        let controls = self.prefs.controls;
-        let centre = x > w * 0.3 && x < w * 0.7 && y > h * 0.3 && y < h * 0.7;
-        if centre || strip || settings.scroll {
+        let turn = turn::tapped(x, y, &page, &self.prefs.controls);
+        let Some(turn) = turn.filter(|_| !settings.scroll) else {
             self.menu = true;
             return;
-        }
-        if x < GRIP || x > w - GRIP {
+        };
+        if x < GRIP || x > page.width - GRIP {
             return;
         }
-        // Mirrored for the left hand: back is on the right.
-        let from_back = if controls.mirrored { w - x } else { x };
-        let turn = if from_back < w * controls.back_share {
-            Turn::Back
-        } else {
-            Turn::Forward
-        };
         self.turn_page(PageMove {
             turn,
             vertical: false,
@@ -146,6 +138,7 @@ impl State {
         if !book.turn(m.turn) {
             return;
         }
+        self.moved = true;
         self.scroll.placed = false;
         self.found = None;
         if book.at.chapter != chapter {
@@ -226,6 +219,7 @@ impl State {
 
     fn go(&mut self, to: Spot) {
         let Some(book) = &mut self.book else { return };
+        self.moved = true;
         let forward = to > book.at;
         book.at = Spot {
             chapter: to.chapter.min(book.chapter_count().saturating_sub(1)),

@@ -119,15 +119,15 @@ fn a_page_of_text_and_the_progress_bar_render_in_every_theme() {
 
 #[test]
 fn tap_zones_turn_pages_and_open_the_menu() {
-    // DoD I1: left 30% back, right forward, centre menu.
+    // DoD I1: the left side goes back, the right forward, the centre opens the menu.
     let mut rt = reader(ThemeMode::Light);
     let shelf = Rc::new(Recorder::default());
     rt.state.shelf = Some(shelf.clone());
     let start = at(&rt);
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     let second = at(&rt);
     assert!(second > start, "forward tap did not turn");
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     assert!(at(&rt) > second);
     tap(&mut rt, 30.0, 400.0);
     assert_eq!(at(&rt), second, "back tap returns to the same page start");
@@ -145,11 +145,11 @@ fn tap_zones_turn_pages_and_open_the_menu() {
 fn turning_past_a_chapter_end_continues_into_the_next() {
     let mut rt = reader(ThemeMode::Light);
     for _ in 0..200 {
-        tap(&mut rt, 380.0, 800.0);
+        tap(&mut rt, 380.0, 600.0);
     }
     assert_eq!(at(&rt).chapter, 1, "ends in the last chapter");
     let end = at(&rt);
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     assert_eq!(at(&rt), end, "the last page stays put");
     // Back across the boundary lands on the last page of chapter one.
     while at(&rt).chapter == 1 && at(&rt).pos != folio_doc::Position::default() {
@@ -165,8 +165,8 @@ fn rune_pagination_is_stable_across_rotation() {
     // DoD N3, with the real text engine.
     let ch = chapter("One", 60);
     let s = State::default();
-    let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0, false);
-    let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0, false);
+    let portrait = s.page_settings(412.0, 892.0, 0.0, 0.0);
+    let landscape = s.page_settings(892.0, 412.0, 0.0, 0.0);
     let none = |_: &str| None;
     let first = paginate(&ch, &portrait, &mut RuneMeasure::new(Face::Literata), &none);
     assert!(first.pages.len() > 3);
@@ -193,7 +193,7 @@ fn default_body_text_meets_the_x_height_target() {
     // DoD T1: 1.5 mm x-height on the S24 FE.
     let s = State::default();
     let x_height_mm =
-        s.font_size(false) * crate::fonts::x_height(s.look.typography.face) * crate::MM_PER_POINT;
+        s.font_size() * crate::fonts::x_height(s.look.typography.face) * crate::MM_PER_POINT;
     assert!((1.45..1.6).contains(&x_height_mm), "{x_height_mm} mm");
 }
 
@@ -289,26 +289,33 @@ fn tapping_the_progress_bar_opens_the_menu() {
 }
 
 #[test]
-fn dark_body_is_larger_and_heavier_than_light() {
-    // DoD V4
-    let light = State {
-        look: look(ThemeMode::Light),
-        ..State::default()
-    };
-    let dark = State {
-        look: look(ThemeMode::Dark),
-        ..State::default()
-    };
-    assert!(dark.font_size(false) > light.font_size(false));
-    assert!(
-        dark.page_settings(412.0, 892.0, 0.0, 0.0, false)
-            .typography
-            .body_weight
-            > light
-                .page_settings(412.0, 892.0, 0.0, 0.0, false)
-                .typography
-                .body_weight
-    );
+fn a_theme_changes_colours_and_nothing_else() {
+    // DoD V4, N3: every word stays where it was, paged or scrolled.
+    for scroll in [false, true] {
+        let mut rt = reader(ThemeMode::Light);
+        rt.update(move |s, _| {
+            s.restyle(|l| l.scroll = scroll);
+            s.book.as_mut().unwrap().at.pos.block = 12;
+        });
+        crate::kit::rest(&mut rt);
+        let placed = |rt: &Runtime<State>| -> Vec<_> {
+            let lines = rt.elements().into_iter().filter(|e| {
+                let key = e.key.as_deref().unwrap_or_default();
+                key.starts_with("item-")
+            });
+            lines.map(|e| (e.key, e.rect, e.text)).collect()
+        };
+        let light = placed(&rt);
+        assert!(light.len() > 3);
+        let laid_out = rt.state.book.as_ref().unwrap().last_settings();
+        for theme in [ThemeMode::Dark, ThemeMode::Sepia, ThemeMode::Night] {
+            rt.update(move |s, _| s.set_theme(theme));
+            crate::kit::rest(&mut rt);
+            assert_eq!(placed(&rt), light, "{theme:?} moved the text");
+            let now = rt.state.book.as_ref().unwrap().last_settings();
+            assert_eq!(now, laid_out, "{theme:?} laid the chapter out again");
+        }
+    }
 }
 
 #[test]
@@ -390,9 +397,8 @@ fn a_chapter_without_a_title_falls_back_to_chapter_n_of_m() {
 }
 
 #[test]
-fn dark_small_caps_drawn_height_matches_paginated_height() {
-    // DoD V4: one conversion feeds measuring and drawing, so Dark body weight and
-    // small-caps tracking cannot re-wrap a measured line.
+fn small_caps_drawn_height_matches_paginated_height() {
+    // One conversion feeds measuring and drawing, so small-caps tracking cannot re-wrap a measured line.
     let xhtml = concat!(
         r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Caps</title></head><body>"#,
         r#"<p style="font-variant: small-caps">"#,
@@ -430,7 +436,7 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
         },
     );
     rt.frame(0.0);
-    let settings = rt.state.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0, false);
+    let settings = rt.state.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0);
     let layout = rt
         .state
         .book
@@ -443,8 +449,8 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
             .runs
             .iter()
             .map(|r| &r.paragraph)
-            .any(|p| p.style.weight == 440 && p.style.small_caps),
-        "Dark body with small caps should be prepared at weight 440"
+            .any(|p| p.style.small_caps),
+        "the first paragraph should be prepared in small caps"
     );
     assert!(
         layout
@@ -506,11 +512,14 @@ fn lazy_book_loads_only_requested_chapters_and_estimates_progress() {
     assert_eq!(book.progress(), 0.0);
 
     // DoD Q2: the chapter a turn leads to is laid out once the page has been still for a moment.
-    let settings = State::default().page_settings(384.0, 853.0, 24.0, 24.0, false);
+    let settings = State::default().page_settings(384.0, 853.0, 24.0, 24.0);
     let layout = book.layout(0, &settings).unwrap();
     assert_eq!(book.get_ready(&layout, &settings, 1_000), Some(1_400));
     assert_eq!(book.get_ready(&layout, &settings, 1_399), Some(1_400));
+    // The menu was open meanwhile, and closing it shouldn't stutter either.
+    book.covered(1_400);
+    assert_eq!(book.get_ready(&layout, &settings, 1_401), Some(1_800));
     assert_eq!(loaded_calls.get(), 1, "the next chapter came too early");
-    assert_eq!(book.get_ready(&layout, &settings, 1_400), None);
+    assert_eq!(book.get_ready(&layout, &settings, 1_800), None);
     assert_eq!(loaded_calls.get(), 2, "the next chapter isn't ready");
 }

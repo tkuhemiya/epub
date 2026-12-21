@@ -25,7 +25,7 @@ pub(crate) fn run(dir: &str, face: Option<&str>, justified: bool) -> Result<(), 
     if justified {
         state.look.typography.align = Align::Justify;
     }
-    let mut settings = state.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let mut settings = state.page_settings(412.0, 892.0, 0.0, 0.0);
     let mut gaps = Vec::new();
     let none = |_: &str| None;
     let mut out = io::stdout().lock();

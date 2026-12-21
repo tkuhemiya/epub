@@ -159,7 +159,7 @@ pub fn prepare(
     } else {
         1.0
     };
-    // Body weight from the palette (V4) is applied here so measuring and drawing share it.
+    // Body weight is applied here so measuring and drawing share it.
     let body_weight = t.body_weight;
     let reader = |mut style: InlineStyle| {
         if style.weight <= 400 && (body || publisher) {

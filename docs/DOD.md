@@ -76,7 +76,7 @@ Reference code (`~/code/OSS/`):
 | V1 | MUST | **Light and dark modes, both first-class**. Theme follows the system by default, with manual Light / Dark override. Light: ≈#1A1A1A on off-white ≈#F7F5F0. Dark: soft off-white ≈#D9D4CC on true black (owner's call, 2026-12-21: one dark theme, the pitch-black one). | Switch system theme; the app follows instantly without losing position. | S / pref |
 | V2 | MUST | Additional themes: **Sepia** and **Night** (warm brownish text ≈#C8B296 on true black, for low blue at night). Custom themes allowed. | Dark and Night show no visible smearing on page turn at minimum brightness (slow-motion video). | W |
 | V3 | MUST | Every built-in theme has body-text contrast **≥ 7:1**; custom themes warn below 4.5:1. | Automated contrast check on each theme. | std |
-| V4 | MUST | In dark mode, text defaults to one size step larger and slightly heavier weight (light text on dark looks thinner and blooms). | Inspect. | M |
+| V4 | MUST | **A theme changes colours and nothing else**: size, weight and layout are the same in every theme (owner's call, 2026-12-22; dark text was a size step larger and heavier before, which moved every page). | Switch through the themes; every word stays where it is. | pref |
 | V5 | MUST | **Blue-light filter**: a warmth slider (off → ≈2700 K) that applies to the page and the app's UI, with a quick toggle in the reading menu. Settings mention that Samsung's own Eye Comfort Shield stacks on top, so with both on, pages will look warmer than either one alone. | Measure the page's white point at each slider end; blue channel drops as warmth rises. | pref / W |
 | V6 | MUST | **Scheduled blue-light filter**: on at a set time or at sunset (computed on the device, no network), fading in over ~15 min. | Set a schedule; filter turns on and off on time. | pref |
 | V7 | MUST | **In-app brightness** (edge swipe), independent of system brightness, that goes **below the system minimum** by darkening the page instead of the backlight. | Lowest in-app level is darker than the system minimum. | W |
@@ -92,7 +92,7 @@ Reference code (`~/code/OSS/`):
 | N2 | MUST | Page turns are **instant**, or a slide/fade ≤ 150 ms. No page curl by default. | Page turn finishes within 150 ms with no dropped frames. | W |
 | N3 | MUST | **Stable pages**: the same position lands on the same page after rotate-and-back, reopen, or theme change. | Automated: record position, rotate twice, compare. | M |
 | N4 | MUST | Position is never lost: reopening returns to the exact sentence, even after a crash or force-stop. | Kill the app mid-book 20 times; position restored every time. | — |
-| N5 | MUST | Always-available **sense of place**: thin progress bar or page fraction, plus chapter marks on the scrubber. Can be hidden. | UI check. | M |
+| N5 | MUST | Always-available **sense of place**: thin progress bar, plus chapter marks on the scrubber. Each turn shows the page's number in its chapter in the middle of the bar, which fades by itself after a few seconds (owner's call, 2026-12-22). Can be hidden. | UI check; once the number is gone, Q1 holds. | M |
 | N6 | MUST | **Jump back**: after any jump (TOC, link, footnote, search, scrubber), one tap returns. | Follow 5 links, return through all of them. | W |
 | N7 | MUST | **Footnotes open in a popup** over the page. | Books with `epub:type="noteref"` and plain-link notes. | std |
 | N8 | MUST | Full-text search within a book, with results in context. | Search a 1 MB book; results in < 1 s. | — |
@@ -156,7 +156,7 @@ Everything here stays on the phone in a local database. It powers the chart, the
 
 | ID | Pri | Requirement | Acceptance check | Ev |
 |---|---|---|---|---|
-| I1 | MUST | Tap zones: ~30% left back, ~70% right forward, centre opens the menu. Configurable and mirrorable. Zones ≥ 48 dp. | UI check both hands. | std |
+| I1 | MUST | Tap zones: ~30% on the left goes back, ~30% on the right goes forward. The middle and the foot of the page (an upside-down T) never turn it: a tap there opens the menu, and a swipe that starts at the foot or the very top is left to Android (owner's call, 2026-12-22). Configurable and mirrorable. Zones ≥ 48 dp. | UI check both hands; swiping up to the home screen turns nothing. | std |
 | I2 | MUST | **Volume keys turn pages** (optional, with an invert option). | Hardware test. | W |
 | I3 | MUST | **Accidental-turn guard**: ignore very short touches (< ~50 ms), palm contact at the edges and multi-touch. | Hold the phone naturally 10 min; target 0 accidental turns (R3 tracks it over time). | M |
 | I4 | SHOULD | Undo the last page turn or jump. | UI check. | W |

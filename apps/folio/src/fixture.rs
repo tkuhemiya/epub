@@ -135,7 +135,7 @@ mod tests {
             ..Look::default()
         };
         show(&mut s, page, look);
-        let settings = s.page_settings(412.0, 892.0, 0.0, 0.0, false);
+        let settings = s.page_settings(412.0, 892.0, 0.0, 0.0);
         let book = s.book.as_ref().unwrap();
         let layout = book.layout(book.at.chapter, &settings).unwrap();
         let items = layout.pages.iter().flat_map(|p| &p.items);

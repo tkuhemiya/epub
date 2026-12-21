@@ -8,6 +8,6 @@ Total: **4**
 | Where | Exception |
 |---|---|
 | `crates/folio-core/src/settings.rs:66` | `#[expect(` |
-| `crates/folio-core/src/settings.rs:102` | `#[expect(` |
+| `crates/folio-core/src/settings.rs:103` | `#[expect(` |
 | `crates/folio-doc/src/style.rs:45` | `#[expect(` |
 | `crates/folio-doc/src/style.rs:202` | `#[expect(` |

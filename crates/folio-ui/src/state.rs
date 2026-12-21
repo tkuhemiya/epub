@@ -82,6 +82,8 @@ pub struct State {
     pub covers: RefCell<HashMap<String, Option<rune::image::Image>>>,
     /// The last page turn, which the page transition follows.
     pub last_move: PageMove,
+    /// The reader has moved since the book opened, so the page says its number for a while (N5).
+    pub moved: bool,
     /// The reading activity screen, when open (DoD P1).
     pub activity: Option<Activity>,
     /// Places jumped from, latest last (DoD N6).
@@ -162,27 +164,22 @@ impl State {
     }
 
     /// Body font size in points for the x-height target (DoD T1), in the chosen face (T3).
-    /// Dark and Night are one step larger (DoD V4).
-    pub fn font_size(&self, system_dark: bool) -> f32 {
-        let scale = self.look.theme.palette(system_dark).size_scale();
-        let mm = self.look.typography.x_height_mm * scale;
-        mm / MM_PER_POINT / fonts::x_height(self.look.typography.face)
+    /// The theme has no say in it (V4).
+    pub fn font_size(&self) -> f32 {
+        self.look.typography.x_height_mm / MM_PER_POINT / fonts::x_height(self.look.typography.face)
     }
 
-    /// The page settings for a window, which pagination depends on.
+    /// The page settings for a window, which pagination depends on. Nothing here may come from
+    /// the theme: the same words stay on the same page in every one (V4, N3).
     pub fn page_settings(
         &self,
         width: f32,
         height: f32,
         safe_top: f32,
         safe_bottom: f32,
-        system_dark: bool,
     ) -> Settings {
-        let typography = Typography {
-            body_weight: self.look.theme.palette(system_dark).body_weight(),
-            ..self.look.typography
-        };
-        let font_size = self.font_size(system_dark);
+        let typography = self.look.typography;
+        let font_size = self.font_size();
         Settings {
             geometry: Geometry {
                 width,
@@ -210,7 +207,16 @@ impl State {
 
     /// Changes how the page looks without saving it yet: a slider still moving.
     pub fn try_look(&mut self, change: impl FnOnce(&mut Look)) {
+        let before = self.look;
         change(&mut self.look);
+        let recoloured = Look {
+            theme: self.look.theme,
+            ..before
+        };
+        if self.look == recoloured {
+            // Only the colours changed, so nothing moves (V4).
+            return;
+        }
         self.scroll.placed = false;
         self.selection = None;
         if let Some(book) = &mut self.book {
@@ -311,6 +317,7 @@ impl State {
         self.opened = None;
         self.open_error = None;
         self.jumps.clear();
+        self.moved = false;
         self.pace.set(None);
         self.left.take();
         self.turns = TurnWatch::default();

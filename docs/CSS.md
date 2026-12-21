@@ -28,7 +28,7 @@ The size a book gives its `body` is the reader's text size (DoD T1), and every o
 
 ## Properties
 
-Each has a page in `apps/folio/fixtures/css` and a picture in `apps/folio/snapshots` (DoD L2, Q6).
+Each has a page in `apps/folio/fixtures/css` and a line in `apps/folio/tests/snapshots.txt` (DoD L2, Q6).
 
 | Property | Notes |
 |---|---|

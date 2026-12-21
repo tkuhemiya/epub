@@ -89,6 +89,8 @@ pub struct Book {
     layouts: RefCell<Layouts>,
     /// The page on screen, and since when.
     still: Cell<Option<(Spot, i64)>>,
+    /// When something was last over the page, in Unix milliseconds.
+    covered: Cell<i64>,
     /// Loads chapters; without one they were all there from the start.
     loader: Option<ChapterLoader>,
     pub(crate) loaded: RefCell<HashMap<usize, Rc<Chapter>>>,
@@ -166,6 +168,7 @@ impl Book {
             total_weight: total,
             layouts: RefCell::default(),
             still: Cell::default(),
+            covered: Cell::new(i64::MIN),
             loader,
             loaded: RefCell::default(),
             images: RefCell::default(),
@@ -266,14 +269,26 @@ impl Book {
         around.find(|chapter| !ready.chapters.contains_key(chapter))
     }
 
-    /// Lays out the chapter a turn may lead to while the reader is reading, so the turn doesn't
-    /// wait for it (Q2, Q3). Returns when to ask again, in Unix milliseconds.
-    pub(crate) fn get_ready(&self, layout: &Layout, settings: &Settings, now: i64) -> Option<i64> {
+    /// Since when this page has been on screen, in Unix milliseconds. `now` starts a new one.
+    pub(crate) fn still_since(&self, now: i64) -> i64 {
         let since = match self.still.get() {
             Some((at, since)) if at == self.at => since,
             _ => now,
         };
         self.still.set(Some((self.at, since)));
+        since
+    }
+
+    /// The menu or a sheet is over the page: the work of [`Self::get_ready`] would make it stutter,
+    /// so that waits until the page has been bare for a while again.
+    pub(crate) fn covered(&self, now: i64) {
+        self.covered.set(now);
+    }
+
+    /// Lays out the chapter a turn may lead to while the reader is reading, so the turn doesn't
+    /// wait for it (Q2, Q3). Returns when to ask again, in Unix milliseconds.
+    pub(crate) fn get_ready(&self, layout: &Layout, settings: &Settings, now: i64) -> Option<i64> {
+        let since = self.still_since(now).max(self.covered.get());
         let chapter = self.unready(layout)?;
         if now < since + STILL_MS {
             return Some(since + STILL_MS);

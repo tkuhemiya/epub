@@ -159,7 +159,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
 
     let _fonts = measuring_fonts();
-    let settings = State::default().page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let settings = State::default().page_settings(412.0, 892.0, 0.0, 0.0);
     let tmp_dir = std::env::temp_dir().join(format!(
         "folio-juggle-{}-{}",
         std::process::id(),

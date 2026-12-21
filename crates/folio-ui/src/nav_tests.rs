@@ -216,38 +216,112 @@ fn volume_keys_turn_and_scroll() {
     assert!(at(&rt) > start);
 }
 
-// DoD I1: the back zone's side and width are yours. I3: the very edge never turns.
+// DoD I1: the sides' order and width are yours. I3: the very edge never turns.
 #[test]
 fn tap_zones_mirror_widen_and_ignore_a_grip() {
     let (mut rt, _) = reading();
     let start = at(&rt);
-    tap(&mut rt, 406.0, 800.0);
+    tap(&mut rt, 406.0, 600.0);
     assert_eq!(at(&rt), start, "a palm on the edge turns nothing");
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     let second = at(&rt);
     assert!(second > start);
     rt.update(|s, _| s.adjust(|p| p.controls.mirrored = true));
     rest(&mut rt);
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     assert_eq!(at(&rt), start, "back is on the right for the left hand");
     rt.update(|s, _| {
         s.adjust(|p| {
             p.controls.mirrored = false;
-            p.controls.back_share = 0.5;
+            p.controls.side_share = 0.4;
         });
     });
     rest(&mut rt);
-    tap(&mut rt, 380.0, 800.0);
-    tap(&mut rt, 180.0, 800.0);
-    assert_eq!(at(&rt), start, "a wider back zone reaches further");
+    tap(&mut rt, 380.0, 600.0);
+    tap(&mut rt, 150.0, 600.0);
+    assert_eq!(at(&rt), start, "wider sides reach further");
+}
+
+// DoD I1, I3: the middle and the foot of the page, an upside-down T, never turn it, however the
+// finger moves there.
+#[test]
+fn only_the_sides_of_the_page_turn_it() {
+    let (mut rt, _) = reading();
+    tap(&mut rt, 380.0, 600.0);
+    let here = at(&rt);
+    for (x, y) in [
+        (206.0, 80.0),
+        (206.0, 446.0),
+        (140.0, 600.0),
+        (272.0, 600.0),
+        (30.0, 800.0),
+        (206.0, 860.0),
+        (380.0, 800.0),
+    ] {
+        tap(&mut rt, x, y);
+        assert_eq!(at(&rt), here, "a tap at {x}, {y} turned the page");
+        rt.state.close_sheets();
+        rest(&mut rt);
+    }
+    // Leaving for the home screen, calling up the bar, pulling down the shade.
+    for (from, to) in [
+        ((206.0, 888.0), (206.0, 300.0)),
+        ((300.0, 885.0), (300.0, 800.0)),
+        ((380.0, 840.0), (120.0, 840.0)),
+        ((206.0, 4.0), (206.0, 500.0)),
+        ((12.0, 888.0), (12.0, 300.0)),
+    ] {
+        drag(&mut rt, from, to);
+        assert_eq!(at(&rt), here, "a swipe from {from:?} turned the page");
+        assert!(!rt.state.menu, "a swipe from {from:?} opened the menu");
+        assert!(rt.state.prefs.light.brightness.is_none());
+    }
+    drag(&mut rt, (206.0, 700.0), (206.0, 300.0));
+    assert!(at(&rt) > here, "a swipe on the page still turns it");
+}
+
+/// Lets time pass with no finger down, and then a little more to see what it did.
+fn wait(rt: &mut rune::Runtime<crate::State>, ms: u64) {
+    rt.advance_wall_time(std::time::Duration::from_millis(ms));
+    rest(rt);
+}
+
+// DoD N5, Q1: a turn shows the page's number at once; it goes by itself and leaves the page still.
+#[test]
+fn the_page_number_comes_with_a_turn_and_goes_by_itself() {
+    let (mut rt, _) = reading();
+    assert!(rt.find("page-number").is_none(), "nothing has turned yet");
+    rt.pointer_down(380.0, 600.0);
+    rt.pointer_up(380.0, 600.0);
+    rt.frame(0.016);
+    let pages = {
+        let book = rt.state.book.as_ref().unwrap();
+        let settings = book.last_settings().unwrap();
+        book.layout(0, &settings).unwrap().pages.len()
+    };
+    assert_eq!(
+        words(&rt, "page-number-text"),
+        format!("2 of {pages} in chapter")
+    );
+    let shown = el(&rt, "page-number").opacity;
+    assert!(shown > 0.99, "it comes at {shown}");
+    wait(&mut rt, 1_500);
+    assert!(el(&rt, "page-number").opacity > 0.99, "it went too soon");
+    wait(&mut rt, 600);
+    rest(&mut rt);
+    assert!(el(&rt, "page-number").opacity < 0.01, "it is still there");
+    assert!(!rt.animating(), "the page isn't still");
+    assert_eq!(rt.next_wake(), None, "something would draw again");
+    tap(&mut rt, 380.0, 600.0);
+    assert!(el(&rt, "page-number").opacity > 0.99, "it comes back");
 }
 
 // DoD R3: quick back-turns are counted.
 #[test]
 fn a_quick_turn_back_is_friction() {
     let (mut rt, desk) = reading();
-    tap(&mut rt, 380.0, 800.0);
-    tap(&mut rt, 60.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
+    tap(&mut rt, 60.0, 600.0);
     assert_eq!(*desk.friction.borrow(), [Friction::QuickBack]);
 }
 
@@ -261,7 +335,7 @@ fn time_left_falls_as_you_read() {
     tap(&mut rt, 206.0, 100.0);
     let mut last = first;
     for _ in 0..6 {
-        tap(&mut rt, 380.0, 800.0);
+        tap(&mut rt, 380.0, 600.0);
         let (_, now) = rt.state.time_left().unwrap();
         assert!(now <= last * 1.1 + 1e-3, "{now} after {last}");
         last = now;

@@ -230,10 +230,10 @@ fn rotation_locks_from_the_menu() {
 #[test]
 fn each_page_is_logged_with_its_settings() {
     let (mut rt, desk) = reading();
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     rt.state.set_theme(ThemeMode::Sepia);
     rest(&mut rt);
-    tap(&mut rt, 380.0, 800.0);
+    tap(&mut rt, 380.0, 600.0);
     let theme = |i: usize| {
         let pages = desk.pages.borrow();
         let found = pages[i].settings.iter().find(|(k, _)| *k == "theme");

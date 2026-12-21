@@ -75,10 +75,6 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Dark/Night optical compensation (DoD V4): slightly larger, slightly heavier.
-    pub const OLED_SIZE: f32 = 1.05;
-    pub const OLED_WEIGHT: u16 = 440;
-    pub const BODY_WEIGHT: u16 = 400;
     /// Lifted sheet over true black, so the menu separates from the OLED page.
     pub const OLED_SHEET: Rgb = Rgb(0x14, 0x14, 0x14);
 
@@ -138,20 +134,6 @@ impl Palette {
     /// True-black page: Dark, Night, and System-when-dark.
     pub fn oled(self) -> bool {
         self.page == Rgb(0, 0, 0)
-    }
-
-    /// Body size multiplier (DoD V4).
-    pub fn size_scale(self) -> f32 {
-        if self.oled() { Self::OLED_SIZE } else { 1.0 }
-    }
-
-    /// Body weight (DoD V4).
-    pub fn body_weight(self) -> u16 {
-        if self.oled() {
-            Self::OLED_WEIGHT
-        } else {
-            Self::BODY_WEIGHT
-        }
     }
 
     /// Fill for chrome that sits on the page: lifted off OLED black, otherwise the page itself.
@@ -244,17 +226,6 @@ mod tests {
                 p.muted_contrast()
             );
         }
-    }
-
-    #[test]
-    fn dark_and_night_are_one_size_step_larger_and_heavier() {
-        // DoD V4
-        assert!((Palette::DARK.size_scale() - 1.05).abs() < f32::EPSILON);
-        assert_eq!(Palette::DARK.body_weight(), 440);
-        assert_eq!(Palette::NIGHT.body_weight(), 440);
-        assert!((Palette::LIGHT.size_scale() - 1.0).abs() < f32::EPSILON);
-        assert_eq!(Palette::LIGHT.body_weight(), 400);
-        assert_eq!(Palette::SEPIA.body_weight(), 400);
     }
 
     #[test]

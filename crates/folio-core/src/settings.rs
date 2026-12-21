@@ -69,8 +69,8 @@ impl Orientation {
 )]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Controls {
-    /// The share of the page's width that turns back.
-    pub back_share: f32,
+    /// How much of the page's width turns it, on each side.
+    pub side_share: f32,
     /// Back on the right, for the left hand.
     pub mirrored: bool,
     pub volume_keys: bool,
@@ -82,13 +82,14 @@ pub struct Controls {
 }
 
 impl Controls {
-    pub const BACK_RANGE: (f32, f32) = (0.15, 0.5);
+    /// At the widest, a fifth of the page is left in the middle for the menu.
+    pub const SIDE_RANGE: (f32, f32) = (0.15, 0.4);
 }
 
 impl Default for Controls {
     fn default() -> Self {
         Self {
-            back_share: 0.3,
+            side_share: 0.3,
             mirrored: false,
             volume_keys: true,
             volume_inverted: false,
@@ -314,7 +315,7 @@ impl Settings {
             ),
             ("bedtime", flag(l.bedtime).to_owned()),
             ("schedule", schedule_text(l.schedule)),
-            ("back-share", format!("{:.2}", c.back_share)),
+            ("side-share", format!("{:.2}", c.side_share)),
             ("mirrored", flag(c.mirrored).to_owned()),
             ("volume-keys", flag(c.volume_keys).to_owned()),
             ("volume-inverted", flag(c.volume_inverted).to_owned()),
@@ -357,7 +358,7 @@ impl Settings {
             "brightness" => l.brightness = number(v, unit),
             "bedtime" => l.bedtime = as_flag(v)?,
             "schedule" => l.schedule = schedule_from(v)?,
-            "back-share" => c.back_share = number(v, Controls::BACK_RANGE)?,
+            "side-share" => c.side_share = number(v, Controls::SIDE_RANGE)?,
             "mirrored" => c.mirrored = as_flag(v)?,
             "volume-keys" => c.volume_keys = as_flag(v)?,
             "volume-inverted" => c.volume_inverted = as_flag(v)?,
@@ -409,7 +410,7 @@ mod tests {
                 schedule: Schedule::Between { on: 1290, off: 390 },
             },
             controls: Controls {
-                back_share: 0.4,
+                side_share: 0.4,
                 mirrored: true,
                 volume_keys: false,
                 volume_inverted: true,

@@ -48,7 +48,7 @@ impl RuneMeasure {
 
     /// The paragraph's font. Book text is set in the reader's face, whatever the publisher asked
     /// for (T14), and only code keeps its monospace, unless the book's formatting is on: `prepare`
-    /// decides which. It also applied the palette's body weight, so measuring and drawing share
+    /// decides which. It also applied the body weight, so measuring and drawing share
     /// one conversion.
     pub fn base_style(&self, p: &Paragraph) -> TextStyle {
         let mut style = TextStyle {
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn base_style_uses_the_paragraph_weight() {
-        // DoD V4: body weight is on the paragraph after prepare(), not overlaid at draw.
+        // Body weight is on the paragraph after prepare(), not overlaid at draw.
         let regular = RuneMeasure::new(Face::Literata).base_style(&para(400, 18.0));
         let dark = RuneMeasure::new(Face::Literata).base_style(&para(440, 18.0));
         let heading = RuneMeasure::new(Face::Literata).base_style(&para(700, 18.0));

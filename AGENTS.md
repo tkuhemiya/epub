@@ -11,7 +11,7 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 | `cargo xtask debt` | Regenerates `debt.md` after adding or removing an `#[expect]`. |
 | `cargo run -p folio` | Desktop dev window at S24 FE size. |
 | `cargo run -p folio -- --snap out.png --scene dark` | Headless render to PNG. Scenes: `light`, `sepia`, `dark`, `night`, `opened` (with no scene, the theme follows the system). |
-| `cargo test -p folio --test snapshots` | Draws every rendering requirement and compares it with `apps/folio/snapshots/` (DoD Q6, about 20 s). After an intended change, look at the new pictures in `target/tmp/snapshots/`, then keep them with `FOLIO_ACCEPT=1`. |
+| `cargo test -p folio --test snapshots` | Draws every rendering requirement and compares it with what `apps/folio/tests/snapshots.txt` says it looked like (DoD Q6, about 20 s). After an intended change, look at the new pictures in `target/tmp/snapshots/`, then keep them with `FOLIO_ACCEPT=1`. |
 | `rune dev` | Hot-patching dev loop (edits in `crates/folio-ui` patch live). |
 | `cargo run -p folio-cli -- inspect book.epub` | What the EPUB reader sees in a book. |
 | `cargo run -p folio-cli -- dump book.epub 3` | The document model of spine item 3. |

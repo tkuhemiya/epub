@@ -6,16 +6,24 @@ use std::rc::Rc;
 use folio_doc::Chapter;
 use folio_layout::{ItemKind, Layout, Settings};
 use rune::{
-    Anim, BackGestureEvent, Cx, Drag, El, GrowthSpec, Phase, ScrollPos, ScrollSpec, Tx, col, el,
-    row, text,
+    Anim, BackGestureEvent, Curve, Cx, Drag, Easing, El, GrowthSpec, Phase, ScrollPos, ScrollSpec,
+    Transition, Tx, col, el, row, text,
 };
 
 use crate::flow::{SCROLL, TURNSTILE};
 use crate::page::Canvas;
 use crate::state::State;
-use crate::style::{CAPTION, color};
+use crate::style::{CAPTION, TABULAR, color};
 use crate::widgets::{Paint, action};
 use crate::{Book, Panel, menu, notes, sheets, turn};
+
+/// How far the page behind the menu goes out of focus, in points: past where words can be read.
+const BLUR: f32 = 10.0;
+/// How much of the blurred page is left over the page colour.
+const FAINT: f32 = 0.7;
+/// How long a page says its number after a turn, in milliseconds, and how long it takes to go.
+const NUMBER_MS: i64 = 2_500;
+const NUMBER_FADES: Curve = Curve::tween(0.6, Easing::EASE_OUT);
 
 /// Width of the strip along the edge where a vertical swipe sets the brightness (V7).
 const EDGE: f32 = 28.0;
@@ -25,7 +33,7 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
     let paint = Paint::new(palette);
     let (width, height) = cx.window_size();
     let [top, _, bottom, _] = cx.safe_area();
-    let settings = s.page_settings(width, height, top, bottom, cx.system_dark());
+    let settings = s.page_settings(width, height, top, bottom);
     let settings = under_keyboard(s, book, &settings).unwrap_or(settings);
 
     let mut root = el()
@@ -40,42 +48,61 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
             true
         });
     if !settings.scroll {
-        root = touched(root).on_drag(|s: &mut State, d: &mut Drag, _tx: &mut Tx| {
-            if d.phase == Phase::Up && !d.cancelled() {
+        let page = settings.geometry;
+        root = touched(root).on_drag(move |s: &mut State, d: &mut Drag, _tx: &mut Tx| {
+            let began = d.window_point()[1] - d.dy;
+            if d.phase == Phase::Up && !d.cancelled() && turn::swipeable(began, &page) {
                 s.swipe(d.dx, d.dy);
             }
         });
     }
 
+    // The page goes out of focus under the menu, except under the sheets that change it, to show
+    // what they do. It is the page that blurs and not a pane over it: that would copy what is
+    // already drawn, and the Galaxy A12's driver never makes the copy (see `WholeFrames`). It blurs
+    // at once, under the fading sheet: a blur that grows is worked out again for every frame, and
+    // the A12 drops half of them.
+    let behind = (s.menu || s.panel.is_some()) && !s.panel.is_some_and(sheets::previews);
+    let mut paper = el()
+        .key("paper")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .blur(if behind { BLUR } else { 0.0 })
+        .blur_motion(Anim::INSTANT)
+        .opacity(if behind { FAINT } else { 1.0 });
     if let (Some(layout), Some(content)) = (
         book.layout(book.at.chapter, &settings),
         book.chapter(book.at.chapter),
     ) {
         let canvas = Canvas::new(s, book, &content, &settings, paint);
-        root = if settings.scroll {
-            root.child(scroll(s, &canvas, &layout, &settings))
+        paper = if settings.scroll {
+            paper.child(scroll(s, &canvas, &layout, &settings))
         } else {
             let now = cx.unix_ms();
-            if let Some(later) = book.get_ready(&layout, &settings, now) {
+            if !s.bare_page() {
+                book.covered(now);
+            } else if let Some(later) = book.get_ready(&layout, &settings, now) {
                 cx.wake_at_unix(later);
             }
-            page(root, &canvas, &layout, &settings)
+            page(paper, &canvas, &layout, &settings)
         };
     }
     if s.prefs.controls.show_progress {
         if settings.scroll {
             // Scrolled text runs to the foot of the screen, and would run through the bar.
             let top = height - settings.geometry.inset_bottom + 6.0;
-            root = root.child(
+            paper = paper.child(
                 el().key("progress-ground")
                     .absolute(0.0, top)
                     .size(width, height - top)
                     .fill(color(paint.palette.page)),
             );
         }
-        root = root.children(progress(book, &settings, paint));
+        paper = paper.children(progress(book, &settings, paint));
+        paper = paper.children(page_number(s, book, &settings, paint, cx));
     }
-    root = root.child(brightness_edge(s, height));
+    root = root.child(paper).child(brightness_edge(s, &settings));
     overlays(root, s, book, paint, cx)
 }
 
@@ -96,27 +123,11 @@ fn under_keyboard(s: &State, book: &Book, now: &Settings) -> Option<Settings> {
 fn overlays(mut root: El, s: &State, book: &Book, paint: Paint, cx: &mut Cx<State>) -> El {
     let (width, height) = cx.window_size();
     let [_, _, bottom, _] = cx.safe_area();
-    let sheet_open = s.menu || s.panel.is_some();
     if s.offers_way_back() && s.bare_page() {
         root = root.child(way_back(paint, height - bottom));
     }
     if let Some(selection) = s.selection.filter(|sel| !sel.dragging) {
         root = root.child(notes::toolbar(selection, paint, cx));
-    }
-    if sheet_open {
-        // Dim the page behind the menu without a full-screen blur pass (60/120 Hz mobile GPUs).
-        // The sheets that change the page leave it clear, to show what they do.
-        let shade = if s.panel.is_some_and(sheets::previews) {
-            0.0
-        } else {
-            0.72
-        };
-        root = root.child(
-            el().key("menu-scrim")
-                .absolute(0.0, 0.0)
-                .size(width, height)
-                .fill(color(paint.palette.page).alpha(shade)),
-        );
     }
     if let Some(panel) = s.panel {
         root = root.child(sheets::view(s, panel, paint, cx));
@@ -135,12 +146,12 @@ fn overlays(mut root: El, s: &State, book: &Book, paint: Paint, cx: &mut Cx<Stat
     root
 }
 
-fn page(root: El, canvas: &Canvas<'_>, layout: &Layout, settings: &Settings) -> El {
+fn page(paper: El, canvas: &Canvas<'_>, layout: &Layout, settings: &Settings) -> El {
     let (s, book) = (canvas.s, canvas.book);
     let oled = canvas.paint.palette.oled();
     let index = layout.page_of(book.at.pos);
     let Some(page) = layout.pages.get(index) else {
-        return root;
+        return paper;
     };
     // A page holding a single image (a cover, a plate) shows it centred.
     let drop = match page.items.as_slice() {
@@ -167,7 +178,7 @@ fn page(root: El, canvas: &Canvas<'_>, layout: &Layout, settings: &Settings) -> 
         }
     }
     // The old page goes at once, so the first frame after a touch is the new one (Q2).
-    root.child(sheet).child_exit_motion(Anim::INSTANT)
+    paper.child(sheet).child_exit_motion(Anim::INSTANT)
 }
 
 /// Items that share a stretch of the page's height: a table row, a picture and the text beside
@@ -288,10 +299,68 @@ fn touched(page: El) -> El {
     })
 }
 
+fn progress_line(settings: &Settings) -> f32 {
+    settings.geometry.height - settings.geometry.inset_bottom + 14.0
+}
+
+/// N5: which page of the chapter this is, in the middle of the progress line. It comes with a turn
+/// and goes by itself; after that the page is still again (Q1).
+fn page_number(
+    s: &State,
+    book: &Book,
+    settings: &Settings,
+    paint: Paint,
+    cx: &mut Cx<State>,
+) -> Option<El> {
+    const HEIGHT: f32 = 20.0;
+    if !s.moved || settings.scroll {
+        return None;
+    }
+    let layout = book.layout(book.at.chapter, settings)?;
+    let (page, pages) = (layout.page_of(book.at.pos) + 1, layout.pages.len());
+    let now = cx.unix_ms();
+    let until = book.still_since(now).saturating_add(NUMBER_MS);
+    let shown = now < until;
+    if shown {
+        cx.wake_at_unix(until);
+    }
+    let label = row()
+        .h(HEIGHT)
+        .px(10.0)
+        .center()
+        .fill(color(paint.palette.page))
+        .child(
+            text(format!("{page} of {pages} in chapter"))
+                .key("page-number-text")
+                .font(TABULAR)
+                .color(paint.muted),
+        );
+    Some(
+        row()
+            .key("page-number")
+            .absolute(
+                settings.side_margin(),
+                progress_line(settings) + 1.0 - HEIGHT / 2.0,
+            )
+            .size(settings.column_width(), HEIGHT)
+            .center()
+            .opacity(if shown { 1.0 } else { 0.0 })
+            // There with the page it belongs to, not after it.
+            .transition(Transition::none())
+            .opacity_motion(if shown {
+                Anim::INSTANT
+            } else {
+                Anim::from(NUMBER_FADES)
+            })
+            .inert()
+            .child(label),
+    )
+}
+
 /// N5: a thin bar, quiet enough to ignore, and hideable.
 fn progress(book: &Book, settings: &Settings, paint: Paint) -> [El; 2] {
     let (left, width) = (settings.side_margin(), settings.column_width());
-    let y = settings.geometry.height - settings.geometry.inset_bottom + 14.0;
+    let y = progress_line(settings);
     let bar = |key: &'static str, w: f32, alpha: f32| {
         el().key(key)
             .absolute(left, y)
@@ -322,11 +391,14 @@ fn way_back(paint: Paint, bottom: f32) -> El {
 }
 
 /// V7: a swipe up or down the left edge sets the brightness. A tap there is a tap on the page.
-fn brightness_edge(s: &State, height: f32) -> El {
+/// The ends of the edge are left to the phone's own swipes, like the rest of the page's.
+fn brightness_edge(s: &State, settings: &Settings) -> El {
+    let page = settings.geometry;
+    let height = page.height;
     let strip = el()
         .key("brightness-edge")
-        .absolute(0.0, 0.0)
-        .size(EDGE, height);
+        .absolute(0.0, page.inset_top)
+        .size(EDGE, turn::foot(&page) - page.inset_top);
     if !s.bare_page() {
         return strip.inert();
     }

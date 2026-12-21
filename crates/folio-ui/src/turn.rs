@@ -3,10 +3,46 @@
 
 use rune::{Effect, Spring, SpringPair, Transition, Vec2};
 
+use folio_core::Controls;
+use folio_layout::Geometry;
+
 use crate::Turn;
 
 /// A swipe shorter than this, in points, is a tap.
 pub const SWIPE_MIN: f32 = 40.0;
+
+/// The share of the page's height, at the foot of it, that never turns it: where a finger goes to
+/// bring up the phone's own bar or leave for the home screen.
+const FOOT: f32 = 0.12;
+
+/// Where the foot of the page begins. It holds the progress line whatever the page's height.
+pub fn foot(g: &Geometry) -> f32 {
+    g.height - (g.height * FOOT).max(g.inset_bottom)
+}
+
+/// The turn a tap asks for (I1). Only the sides turn; the middle and the foot of the page, an
+/// upside-down T, don't.
+#[must_use]
+pub fn tapped(x: f32, y: f32, g: &Geometry, controls: &Controls) -> Option<Turn> {
+    let side = g.width * controls.side_share;
+    let (left, right) = (x < side, x > g.width - side);
+    if y >= foot(g) || !(left || right) {
+        return None;
+    }
+    // Mirrored for the left hand: back is on the right.
+    Some(if left == controls.mirrored {
+        Turn::Forward
+    } else {
+        Turn::Back
+    })
+}
+
+/// Whether a swipe that began at this height is the page's: from the very top or the foot it is
+/// meant for the phone's own bars (I3).
+#[must_use]
+pub fn swipeable(y: f32, g: &Geometry) -> bool {
+    y > g.inset_top && y < foot(g)
+}
 
 /// How far a page travels as it arrives, in points. Short: the eye reads a hint of direction,
 /// not a slide across the screen. OLED black (Dark, Night) uses 0, so the panel doesn't smear

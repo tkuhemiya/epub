@@ -1,7 +1,6 @@
-//! Dictionary hyphenation for English (DoD T8): Liang's algorithm over TeX's own pattern files,
-//! which are kept whole, licences included, in `patterns/`.
+//! Dictionary hyphenation for English (DoD T8): Liang's algorithm over TeX's own patterns, kept
+//! in `patterns/` with their licences, many to a line.
 
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// Which English a book is in, from its language tag.
@@ -77,18 +76,29 @@ impl English {
     }
 }
 
+/// A pattern's letters, without the digits between them.
+fn letters(entry: &str) -> impl Iterator<Item = u8> {
+    entry.bytes().filter(|b| !b.is_ascii_digit())
+}
+
+/// The patterns in the order of their letters, end to end in a few long arrays: a table of
+/// thousands of small boxes takes ten times the memory.
 #[derive(Debug, Default)]
 struct Patterns {
-    /// Letters of a pattern to the values between them.
-    values: HashMap<Box<[u8]>, Box<[u8]>>,
-    exceptions: HashMap<Box<[u8]>, Box<[usize]>>,
-    longest: usize,
+    letters: Vec<u8>,
+    /// The values around each letter, one more than there are letters.
+    values: Vec<u8>,
+    /// Where each pattern's letters begin; the values begin its index further on.
+    starts: Vec<u32>,
+    /// Whole words TeX breaks its own way, hyphens and all.
+    exceptions: Vec<&'static str>,
 }
 
 impl Patterns {
     /// Reads the `\patterns{…}` and `\hyphenation{…}` groups of a TeX hyphenation file.
-    fn parse(tex: &str) -> Self {
+    fn parse(tex: &'static str) -> Self {
         let mut out = Self::default();
+        let mut patterns = Vec::new();
         let mut group = "";
         for line in tex.lines() {
             let mut line = line.split('%').next().unwrap_or_default().trim();
@@ -99,54 +109,62 @@ impl Patterns {
                 }
             }
             let ends = line.ends_with('}');
-            for entry in line.trim_end_matches('}').split_whitespace() {
-                match group {
-                    "\\patterns{" => out.add_pattern(entry),
-                    "\\hyphenation{" => out.add_exception(entry),
-                    _ => {}
-                }
+            let entries = line.trim_end_matches('}').split_whitespace();
+            match group {
+                "\\patterns{" => patterns.extend(entries),
+                "\\hyphenation{" => out.exceptions.extend(entries),
+                _ => {}
             }
             if ends {
                 group = "";
             }
         }
+        patterns.sort_unstable_by(|a, b| letters(a).cmp(letters(b)));
+        out.starts.reserve_exact(patterns.len());
+        for entry in patterns {
+            out.add_pattern(entry);
+        }
+        out.letters.shrink_to_fit();
+        out.values.shrink_to_fit();
+        out.exceptions.shrink_to_fit();
         out
     }
 
     fn add_pattern(&mut self, entry: &str) {
-        let mut letters = Vec::new();
-        let mut values = vec![0];
+        self.starts
+            .push(u32::try_from(self.letters.len()).unwrap_or(u32::MAX));
+        self.values.push(0);
         for b in entry.bytes() {
             if b.is_ascii_digit() {
-                if let Some(v) = values.last_mut() {
+                if let Some(v) = self.values.last_mut() {
                     *v = b - b'0';
                 }
             } else {
-                letters.push(b);
-                values.push(0);
+                self.letters.push(b);
+                self.values.push(0);
             }
         }
-        self.longest = self.longest.max(letters.len());
-        self.values.insert(letters.into(), values.into());
     }
 
-    fn add_exception(&mut self, entry: &str) {
-        let mut at = Vec::new();
-        let mut letters = Vec::new();
-        for b in entry.bytes() {
-            if b == b'-' {
-                at.push(letters.len());
-            } else {
-                letters.push(b);
-            }
-        }
-        self.exceptions.insert(letters.into(), at.into());
+    /// Where pattern `i`'s letters are.
+    fn span(&self, i: usize) -> std::ops::Range<usize> {
+        let start = |i: usize| {
+            self.starts
+                .get(i)
+                .map_or(self.letters.len(), |s| *s as usize)
+        };
+        start(i)..start(i + 1)
     }
 
     fn points(&self, word: &str) -> Vec<usize> {
         let in_range = |at: &usize| *at >= LEFT && at + RIGHT <= word.len();
-        if let Some(at) = self.exceptions.get(word.as_bytes()) {
-            return at.iter().copied().filter(in_range).collect();
+        let own = |e: &&&str| e.bytes().filter(|b| *b != b'-').eq(word.bytes());
+        if let Some(broken) = self.exceptions.iter().find(own) {
+            let hyphens = broken.match_indices('-').enumerate();
+            return hyphens
+                .map(|(before, (at, _))| at - before)
+                .filter(in_range)
+                .collect();
         }
         let mut dotted = Vec::with_capacity(word.len() + 2);
         dotted.push(b'.');
@@ -154,10 +172,20 @@ impl Patterns {
         dotted.push(b'.');
         let mut levels = vec![0; dotted.len() + 1];
         for from in 0..dotted.len() {
-            for to in from + 1..=dotted.len().min(from + self.longest) {
-                let Some(values) = self.values.get(&dotted[from..to]) else {
+            // The patterns that begin with the letters read so far; the shortest comes first.
+            let mut like = 0..self.starts.len();
+            for (depth, letter) in dotted[from..].iter().enumerate() {
+                let next = |i: usize| self.letters[self.span(i)].get(depth).copied();
+                let begin = first(like.clone(), |i| next(i) < Some(*letter));
+                like = begin..first(begin..like.end, |i| next(i) == Some(*letter));
+                if like.is_empty() {
+                    break;
+                }
+                let span = self.span(like.start);
+                if span.len() != depth + 1 {
                     continue;
-                };
+                }
+                let values = &self.values[span.start + like.start..=span.end + like.start];
                 for (level, v) in levels[from..].iter_mut().zip(values) {
                     *level = (*level).max(*v);
                 }
@@ -169,6 +197,20 @@ impl Patterns {
             .filter(|at| levels[at + 1] % 2 == 1)
             .collect()
     }
+}
+
+/// The first of a run of indices that `before` no longer holds for.
+fn first(within: std::ops::Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+    let (mut lo, mut hi) = (within.start, within.end);
+    while lo < hi {
+        let mid = lo.midpoint(hi);
+        if before(mid) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
 }
 
 #[cfg(test)]
@@ -193,11 +235,11 @@ mod tests {
             (English::British, include_str!("../patterns/en-gb.words")),
         ] {
             let wrong: Vec<(String, &str)> = list
-                .lines()
+                .split_whitespace()
                 .map(|w| (hyphenated(lang, &w.replace('-', "")), w))
                 .filter(|(ours, reference)| ours != reference)
                 .collect();
-            let total = list.lines().count();
+            let total = list.split_whitespace().count();
             assert!(total >= 1500);
             assert!(wrong.len() * 100 <= total, "{lang:?}: {wrong:?}");
         }
