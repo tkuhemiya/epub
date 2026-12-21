@@ -58,6 +58,7 @@ pub fn spec() -> AppSpec<State> {
 
 /// Startup: attach the library, and open a book given on the command line (desktop).
 fn init() -> State {
+    chrome::clear_stale_session_at_startup();
     let mut s = State::default();
     let library = library();
     if let Some(lib) = &library {

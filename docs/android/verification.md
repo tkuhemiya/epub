@@ -1,20 +1,36 @@
 # Android verification (L7, A1, A5)
 
-Cursor Cloud has **no `/dev/kvm`**, so emulator runs are not executed in CI here.
+## Automated (CI)
 
-## Galaxy S24 FE (or any device with adb)
+- `cargo xtask ci` (includes `scripts/test-kotlin.sh`)
+- `rune android build -p folio --abi x86_64,arm64-v8a`
+
+## Emulator without KVM (cloud VM)
+
+ATD image + software TCG:
 
 ```sh
+export ANDROID_I_WANT_MY_TCG=yes
 source /etc/profile.d/folio-android-sdk.sh
-rune android build -p folio --abi arm64-v8a
-adb install -r target/android/folio/folio-universal.apk
-adb shell am start -n app.folio/.FolioActivity
-# Or launch by package (resolves launcher activity):
-adb shell monkey -p app.folio -c android.intent.category.LAUNCHER 1
-adb push book.epub /sdcard/Download/
-adb shell am start -a android.intent.action.VIEW -t application/epub+zip -d "content://…"
-adb exec-out screencap -p > l7-reading.png
-adb shell dumpsys window | grep -iE 'KEEP_SCREEN_ON|statusBars|navigationBars'
+yes | sdkmanager --licenses
+sdkmanager "system-images;android-30;aosp_atd;x86_64" emulator
+echo no | avdmanager create avd -n folio_atd30 -k "system-images;android-30;aosp_atd;x86_64" -d pixel_4 --force
+emulator -avd folio_atd30 -accel off -no-window -no-audio -no-boot-anim \
+  -gpu swiftshader_indirect -memory 3072 -cores "$(nproc)" -no-snapshot
+# Boot ~3–15 min on TCG; wait for: adb shell getprop sys.boot_completed = 1
 ```
 
-**PR #4 scripts:** use `app.folio/.FolioActivity` (not `dev.rune.RuneActivity`). Prefer `adb shell am start -n app.folio/.FolioActivity` or package-only launch.
+Or: `bash scripts/android-emulator-verify.sh` (same flags; log in `docs/android/emulator.log`).
+
+**Component:** `app.folio/.FolioActivity` (not `dev.rune.RuneActivity`). Package-only: `adb shell monkey -p app.folio -c android.intent.category.LAUNCHER 1`.
+
+**Keep-awake idle on device tests:** write `echo 3000 > folio_debug_idle_ms` under app `cache/` (debug builds) or use `FolioActivity.debugKeepAwakeIdleMsOverride` in JVM tests.
+
+**Note:** `adb shell am start … content://… -f 1` cannot grant URI rights from the shell; use My Files on hardware, or `file://` VIEW on emulator only to exercise the intent → Rust path.
+
+## Galaxy S24 FE (hardware still required)
+
+- Cold `content://` from Samsung My Files after `adb shell am force-stop app.folio`
+- `adb exec-out screencap -p` while reading (immersive) and on home (bars visible)
+- `adb shell dumpsys window | grep -iE 'KEEP_SCREEN_ON|statusBars'`
+- Force-stop while reading, launcher start → home not immersive (stale `folio_session` cleared in Rust `init`)

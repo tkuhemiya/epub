@@ -14,7 +14,7 @@ mod run;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 type Result<T = ()> = std::result::Result<T, String>;
 
@@ -55,7 +55,22 @@ fn ci(root: &Path) -> Result {
         ],
     )?;
     run::cargo(root, &["test", "--workspace"])?;
+    kotlin_tests(root)?;
     fence(root)
+}
+
+fn kotlin_tests(root: &Path) -> Result {
+    let script = root.join("scripts/test-kotlin.sh");
+    let status = Command::new("bash")
+        .arg(script)
+        .current_dir(root)
+        .status()
+        .map_err(|e| format!("scripts/test-kotlin.sh: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("scripts/test-kotlin.sh failed".into())
+    }
 }
 
 fn fence(root: &Path) -> Result {

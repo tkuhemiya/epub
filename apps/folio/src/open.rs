@@ -11,7 +11,7 @@ use folio_epub::Epub;
 use folio_library::{Library, SavedSpot, sha256_hex};
 use folio_ui::{Book, Resources, Shelf, Spot, State};
 
-/// Android `FolioActivity` copies a picked EPUB here before `open_path` runs (DoD L7).
+/// Android `FolioActivity.INCOMING_EPUB_NAME` — same file name in Kotlin and cache copy (DoD L7).
 pub const INCOMING_EPUB_NAME: &str = "incoming.epub";
 
 /// Android-style application id, which names the data directory on desktop.
@@ -122,7 +122,7 @@ fn pixels(n: u32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{INCOMING_EPUB_NAME, local_path, open_error_message, open_path};
+    use super::{local_path, open_error_message, open_path};
     use folio_ui::State;
     use std::path::Path;
 
@@ -157,11 +157,5 @@ mod tests {
         let missing = Path::new("/nonexistent/folio-test-missing.epub");
         let err = open_path(&mut s, None, missing).expect_err("missing file");
         assert!(err.contains("nonexistent"), "{err}");
-    }
-
-    // DoD L7
-    #[test]
-    fn incoming_staging_matches_activity_constant() {
-        assert_eq!(INCOMING_EPUB_NAME, "incoming.epub");
     }
 }

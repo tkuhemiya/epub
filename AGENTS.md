@@ -6,7 +6,7 @@ The law for anyone changing this repo, human or agent. `VISION.md` says why; thi
 
 | Command | What it does |
 |---|---|
-| `cargo xtask ci` | fmt check, clippy with warnings as errors, all tests, then the fence. **Must pass before every commit** (the pre-commit hook runs it). |
+| `cargo xtask ci` | fmt check, clippy with warnings as errors, all tests, `scripts/test-kotlin.sh`, then the fence. **Must pass before every commit** (the pre-commit hook runs it). |
 | `cargo xtask fence` | Crate boundaries, 600-line file limit, debt ledger, agent hook policy, lint canary. |
 | `cargo xtask debt` | Regenerates `debt.md` after adding or removing an `#[expect]`. |
 | `cargo run -p folio` | Desktop dev window at S24 FE size. |

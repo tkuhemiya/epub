@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
@@ -11,9 +12,15 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import app.folio.logic.ContentOpenOutcome
+import app.folio.logic.FolioSession
+import app.folio.logic.INCOMING_EPUB_FILE_NAME
+import app.folio.logic.KeepAwakeMachine
+import app.folio.logic.ERROR_UNREADABLE_CODE
+import app.folio.logic.contentCopyOutcome
+import app.folio.logic.contentOpenUrl
 import dev.rune.RuneActivity
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
@@ -22,44 +29,64 @@ import java.util.concurrent.Executors
 class FolioActivity : RuneActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val copyExecutor = Executors.newSingleThreadExecutor()
-    private var viewReady = false
+    private var sessionObserver: FileObserver? = null
+    private var sessionReading = false
     private var barsHidden = false
-    private var keepAwakeArmed = false
 
-    private val idleClearKeepAwake =
-        Runnable {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    private lateinit var keepAwake: KeepAwakeMachine
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        keepAwake =
+            KeepAwakeMachine(
+                idleMs = keepAwakeIdleMs(),
+                setKeepScreenOn = { on ->
+                    if (on) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                },
+                schedule = { delayMs, task ->
+                    val runnable = Runnable { task() }
+                    mainHandler.postDelayed(runnable, delayMs)
+                    KeepAwakeMachine.CancelToken { mainHandler.removeCallbacks(runnable) }
+                },
+            )
         super.onCreate(savedInstanceState)
-        viewReady = true
         applyDisplayCutoutOnce()
-        refreshChrome()
+        startSessionObserver()
+        reloadSessionReadingFromDisk()
+        applyChrome()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshChrome()
+        reloadSessionReadingFromDisk()
+        applyChrome()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            refreshChrome()
+            if (sessionReading) {
+                hideImmersiveBars()
+            } else {
+                showSystemBarsIfNeeded()
+            }
         }
     }
 
     override fun onDestroy() {
+        sessionObserver?.stopWatching()
         copyExecutor.shutdownNow()
-        mainHandler.removeCallbacks(idleClearKeepAwake)
+        keepAwake.disarm()
         super.onDestroy()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_UP && FolioChrome.isReading(this)) {
-            resetKeepAwakeIdleTimer()
-            refreshChrome()
+        if (ev.actionMasked == MotionEvent.ACTION_UP && sessionReading) {
+            keepAwake.onTouchWhileReading()
+            hideImmersiveBars()
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -73,66 +100,76 @@ class FolioActivity : RuneActivity() {
         if (!uri.scheme.equals("content", ignoreCase = true)) {
             return super.dispatchViewIntent(intent)
         }
-        if (!viewReady) return false
         forwardContentEpubAsync(uri)
         return true
     }
 
     private fun forwardContentEpubAsync(uri: Uri) {
         copyExecutor.execute {
+            val dest = incomingEpubFile()
             val outcome =
-                try {
-                    copyIncomingEpub(uri)
-                    Outcome.Url(Uri.fromFile(incomingEpubFile()).toString())
-                } catch (_: IOException) {
-                    Outcome.Error(ERROR_UNREADABLE)
-                } catch (_: SecurityException) {
-                    Outcome.Error(ERROR_UNREADABLE)
-                }
+                contentCopyOutcome(
+                    {
+                        dest.parentFile?.mkdirs()
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        } ?: throw java.io.IOException("no stream for $uri")
+                    },
+                    dest.absolutePath,
+                )
             mainHandler.post { deliverOpenOutcome(outcome) }
         }
     }
 
-    private fun deliverOpenOutcome(outcome: Outcome) {
-        if (!viewReady) return
-        when (outcome) {
-            is Outcome.Url ->
-                runeView.handleOpenUrl(outcome.url).also { refreshChrome() }
-            is Outcome.Error ->
-                runeView.handleOpenUrl("folio-error:${outcome.code}").also { refreshChrome() }
-        }
+    private fun deliverOpenOutcome(outcome: ContentOpenOutcome) {
+        if (isFinishing || isDestroyed) return
+        runeView.handleOpenUrl(contentOpenUrl(outcome))
     }
 
-    private fun copyIncomingEpub(uri: Uri) {
-        val dest = incomingEpubFile()
-        dest.parentFile?.mkdirs()
-        contentResolver.openInputStream(uri)?.use { input ->
-            dest.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw IOException("no stream for $uri")
-    }
-
+    /** Must match Rust `open::INCOMING_EPUB_NAME`. */
     private fun incomingEpubFile(): File = File(cacheDir, INCOMING_EPUB_NAME)
 
-    private fun refreshChrome() {
-        val reading = FolioChrome.isReading(this)
-        if (reading) {
-            applyImmersiveBars()
-            armKeepAwake()
-        } else {
-            showSystemBars()
-            disarmKeepAwake()
+    private fun startSessionObserver() {
+        sessionObserver?.stopWatching()
+        val marker = File(cacheDir, FolioSession.MARKER_FILE_NAME)
+        sessionObserver =
+            object : FileObserver(cacheDir.absolutePath, CREATE or DELETE or CLOSE_WRITE) {
+                override fun onEvent(event: Int, path: String?) {
+                    if (path != FolioSession.MARKER_FILE_NAME) return
+                    mainHandler.post {
+                        updateSessionReadingFromMarkerFile()
+                        applyChrome()
+                    }
+                }
+            }
+        sessionObserver?.startWatching()
+        if (!marker.exists()) {
+            updateSessionReadingFromMarkerFile()
         }
     }
 
-    private fun applyDisplayCutoutOnce() {
-        if (Build.VERSION.SDK_INT < 28) return
-        val attrs = window.attributes
-        attrs.layoutInDisplayCutoutMode =
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        window.attributes = attrs
+    private fun reloadSessionReadingFromDisk() {
+        updateSessionReadingFromMarkerFile()
     }
 
-    private fun applyImmersiveBars() {
+    private fun updateSessionReadingFromMarkerFile() {
+        val marker = File(cacheDir, FolioSession.MARKER_FILE_NAME)
+        val text = if (marker.isFile) marker.readText() else null
+        sessionReading = FolioSession.isReadingMarker(text)
+    }
+
+    private fun applyChrome() {
+        if (sessionReading) {
+            hideImmersiveBars()
+            keepAwake.arm()
+        } else {
+            showSystemBarsIfNeeded()
+            keepAwake.disarm()
+        }
+    }
+
+    private fun hideImmersiveBars() {
+        if (!sessionReading) return
         val window = window ?: return
         if (Build.VERSION.SDK_INT >= 30) {
             val decor = window.decorView
@@ -148,7 +185,7 @@ class FolioActivity : RuneActivity() {
         barsHidden = true
     }
 
-    private fun showSystemBars() {
+    private fun showSystemBarsIfNeeded() {
         if (!barsHidden) return
         val window = window ?: return
         if (Build.VERSION.SDK_INT >= 30) {
@@ -163,36 +200,30 @@ class FolioActivity : RuneActivity() {
         barsHidden = false
     }
 
-    private fun armKeepAwake() {
-        if (!keepAwakeArmed) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            keepAwakeArmed = true
-        }
-        resetKeepAwakeIdleTimer()
+    private fun applyDisplayCutoutOnce() {
+        if (Build.VERSION.SDK_INT < 28) return
+        val attrs = window.attributes
+        attrs.layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        window.attributes = attrs
     }
 
-    private fun disarmKeepAwake() {
-        mainHandler.removeCallbacks(idleClearKeepAwake)
-        keepAwakeArmed = false
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
-    private fun resetKeepAwakeIdleTimer() {
-        if (!keepAwakeArmed) return
-        mainHandler.removeCallbacks(idleClearKeepAwake)
-        mainHandler.postDelayed(idleClearKeepAwake, KEEP_AWAKE_IDLE_MS)
-    }
-
-    private sealed class Outcome {
-        data class Url(val url: String) : Outcome()
-
-        data class Error(val code: String) : Outcome()
+    private fun keepAwakeIdleMs(): Long {
+        debugKeepAwakeIdleMsOverride?.let { return it }
+        File(cacheDir, "folio_debug_idle_ms").takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
+            ?.let { return it }
+        return DEFAULT_KEEP_AWAKE_IDLE_MS
     }
 
     companion object {
-        const val INCOMING_EPUB_NAME = "incoming.epub"
-        const val ERROR_UNREADABLE = "unreadable"
-        private const val KEEP_AWAKE_IDLE_MS = 10L * 60L * 1000L
+        /** Must match Rust `open::INCOMING_EPUB_NAME`. */
+        const val INCOMING_EPUB_NAME = INCOMING_EPUB_FILE_NAME
+        const val ERROR_UNREADABLE = ERROR_UNREADABLE_CODE
+
+        @JvmStatic
+        var debugKeepAwakeIdleMsOverride: Long? = null
+
+        private const val DEFAULT_KEEP_AWAKE_IDLE_MS = 10L * 60L * 1000L
 
         @Suppress("DEPRECATION")
         private fun immersiveLegacyFlags(): Int =
