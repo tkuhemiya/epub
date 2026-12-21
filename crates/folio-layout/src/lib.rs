@@ -1,14 +1,15 @@
-//! Splits a chapter into screen pages (DoD N1, N3, T4, T5, T9, T10, T14).
+//! Splits a chapter into screen pages (DoD N1, N3, T4, T5, T7, T9, T10, T14).
 //!
 //! Pagination is a pure function of the chapter, the page geometry and the reader's settings, so
 //! the same position always lands on the same page: after a rotate-and-back, a reopen or a
 //! theme change (N3). Measuring lines is behind [`Measure`]; the app passes Rune's text engine.
 
+mod justify;
 mod paginate;
 mod paragraph;
 
 pub use paginate::{Item, ItemKind, Layout, Page, paginate};
-pub use paragraph::{Line, Measure, Paragraph};
+pub use paragraph::{Fragment, Line, Measure, Paragraph};
 
 use folio_core::Typography;
 

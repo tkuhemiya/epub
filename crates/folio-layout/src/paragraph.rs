@@ -40,12 +40,27 @@ pub struct Line {
     pub range: Range<usize>,
     pub top: f32,
     pub bottom: f32,
+    /// Points added to each space on a justified line (negative: taken away); 0 when ragged.
+    pub spacing: f32,
 }
 
 /// Breaks a paragraph into lines at a width. Implemented over Rune's text engine by the app,
 /// and by a fixed-advance fake in tests.
 pub trait Measure {
     fn lines(&mut self, paragraph: &Paragraph, width: f32) -> Vec<Line>;
+    /// The advance of `range` of the paragraph's text, set on one line in its own styles.
+    fn width(&mut self, paragraph: &Paragraph, range: Range<usize>) -> f32;
+}
+
+/// What to draw for some lines of a paragraph.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fragment {
+    /// The lines' text, each ending in a hard break so it breaks where it was measured.
+    pub text: String,
+    /// Runs re-based onto `text`.
+    pub spans: Vec<Span>,
+    /// Spaces of justified lines and the points each one grows by.
+    pub spacing: Vec<(Range<usize>, f32)>,
 }
 
 /// Vertical spacing of a block in points, after the reader's settings (T9, T14).
@@ -184,8 +199,9 @@ fn indent_prefix(em: f32) -> String {
 impl Paragraph {
     /// The text of lines `lines` as one string, each line ending in a hard break so the
     /// drawn text breaks exactly where it was measured, with runs re-based onto it.
-    pub fn fragment(&self, lines: &[Line]) -> (String, Vec<Span>) {
+    pub fn fragment(&self, lines: &[Line]) -> Fragment {
         let mut out = String::new();
+        let mut spacing = Vec::new();
         let mut map: Vec<(Range<usize>, usize)> = Vec::new();
         for (i, line) in lines.iter().enumerate() {
             if i > 0 {
@@ -201,6 +217,15 @@ impl Paragraph {
                 line.range.start..line.range.start + trimmed.len(),
                 out.len(),
             ));
+            if line.spacing != 0.0 {
+                // The last space of each run takes the line's spacing: one per break opportunity.
+                let bytes = trimmed.as_bytes();
+                for (j, _) in trimmed.match_indices(' ') {
+                    if bytes.get(j + 1) != Some(&b' ') {
+                        spacing.push((out.len() + j..out.len() + j + 1, line.spacing));
+                    }
+                }
+            }
             out.push_str(trimmed);
         }
         let mut spans = Vec::new();
@@ -215,7 +240,11 @@ impl Paragraph {
                 }
             }
         }
-        (out, spans)
+        Fragment {
+            text: out,
+            spans,
+            spacing,
+        }
     }
 
     /// Block byte offset of a paragraph offset.
