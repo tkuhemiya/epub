@@ -7,11 +7,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Ten minutes without a page turn, matching `FolioActivity` (DoD A5).
 pub const IDLE_MS: u64 = 10 * 60 * 1000;
 
-/// Written to the Android cache dir while a book is on screen. Kotlin polls this file.
+/// Written to the Android cache dir while a book is on screen. Kotlin reads this on resume,
+/// focus, first frame, and after a touch or open — not on a timer.
 const MARKER: &str = "folio_reading";
 
 thread_local! {
     static IDLE: Cell<Idle> = const { Cell::new(Idle::new()) };
+}
+
+/// What we last wrote to [`MARKER`]. `None` means this process has not written yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnDisk {
+    /// No marker: home or activity (bars visible, screen may sleep).
+    Absent,
+    /// `b"1"`: keep the screen on.
+    Awake,
+    /// `b"0"`: reading, but the idle window has expired.
+    Sleep,
 }
 
 /// Last page-turn clock. A page turn resets it; after [`IDLE_MS`] the screen may sleep (DoD A5).
@@ -19,6 +31,7 @@ thread_local! {
 pub struct Idle {
     reading: bool,
     last_turn_ms: u64,
+    written: Option<OnDisk>,
 }
 
 impl Idle {
@@ -27,6 +40,7 @@ impl Idle {
         Self {
             reading: false,
             last_turn_ms: 0,
+            written: None,
         }
     }
 
@@ -56,6 +70,33 @@ impl Idle {
     pub fn keep_screen_on(&self, now_ms: u64) -> bool {
         keep_screen_on(self.reading, now_ms.saturating_sub(self.last_turn_ms))
     }
+
+    fn desired(&self, now_ms: u64) -> OnDisk {
+        if !self.hide_system_bars() {
+            OnDisk::Absent
+        } else if self.keep_screen_on(now_ms) {
+            OnDisk::Awake
+        } else {
+            OnDisk::Sleep
+        }
+    }
+
+    /// Write the marker only when hide/awake changed, or on a page turn (new mtime).
+    ///
+    /// If `cache` is `None` (Android dirs not captured yet), remember nothing so the next
+    /// call retries. View stays cheap: no `fs::read`.
+    pub fn sync(&mut self, cache: Option<&Path>, now_ms: u64, force: bool) {
+        let want = self.desired(now_ms);
+        let bump_mtime = force && want != OnDisk::Absent;
+        if self.written == Some(want) && !bump_mtime {
+            return;
+        }
+        let Some(cache) = cache else {
+            return;
+        };
+        write_marker(cache, want);
+        self.written = Some(want);
+    }
 }
 
 /// Hide status and navigation bars while a book is on screen, not on home or activity (DoD A1).
@@ -84,7 +125,7 @@ pub fn now_ms() -> u64 {
 pub fn frame(reading: bool, now_ms: u64) {
     with_idle(|idle| {
         idle.set_reading(reading, now_ms);
-        apply(idle, now_ms, false);
+        idle.sync(cache_dir().as_deref(), now_ms, false);
     });
 }
 
@@ -92,7 +133,7 @@ pub fn frame(reading: bool, now_ms: u64) {
 pub fn page_turn(now_ms: u64) {
     with_idle(|idle| {
         idle.page_turn(now_ms);
-        apply(idle, now_ms, true);
+        idle.sync(cache_dir().as_deref(), now_ms, true);
     });
 }
 
@@ -102,15 +143,6 @@ fn with_idle(f: impl FnOnce(&mut Idle)) {
         f(&mut idle);
         slot.set(idle);
     });
-}
-
-fn apply(idle: &Idle, now_ms: u64, force: bool) {
-    sync_at(
-        cache_dir().as_deref(),
-        idle.hide_system_bars(),
-        idle.keep_screen_on(now_ms),
-        force,
-    );
 }
 
 fn cache_dir() -> Option<PathBuf> {
@@ -124,29 +156,24 @@ fn cache_dir() -> Option<PathBuf> {
     }
 }
 
-/// `awake` is `b"1"` while keep-screen-on should be set, `b"0"` after the idle timeout.
-fn sync_at(cache: Option<&Path>, hide_bars: bool, awake: bool, force: bool) {
-    let Some(cache) = cache else {
-        return;
-    };
+fn write_marker(cache: &Path, want: OnDisk) {
     let marker = cache.join(MARKER);
-    if !hide_bars {
-        if marker.exists() {
+    match want {
+        OnDisk::Absent => {
             let _removed = std::fs::remove_file(&marker);
         }
-        return;
+        OnDisk::Awake => {
+            let _written = std::fs::write(&marker, b"1");
+        }
+        OnDisk::Sleep => {
+            let _written = std::fs::write(&marker, b"0");
+        }
     }
-    let body: &[u8] = if awake { b"1" } else { b"0" };
-    if !force && marker.is_file() && std::fs::read(&marker).is_ok_and(|have| have == body) {
-        return;
-    }
-    // A page turn rewrites even when the body stays `"1"` so Kotlin sees a new mtime.
-    let _written = std::fs::write(&marker, body);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on, sync_at};
+    use super::{IDLE_MS, Idle, hide_system_bars, keep_screen_on};
 
     fn tmp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("folio-chrome-{name}-{}", std::process::id()));
@@ -187,6 +214,31 @@ mod tests {
         assert!(!idle.hide_system_bars());
     }
 
+    // DoD A1, A5: last-book-on-launch and a VIEW both start reading with no page turn yet.
+    #[test]
+    fn a_book_already_open_writes_the_keep_awake_marker() {
+        let dir = tmp("launch");
+        let marker = dir.join("folio_reading");
+        let mut idle = Idle::new();
+        idle.set_reading(true, 1_000);
+        idle.sync(Some(dir.as_path()), 1_000, false);
+        assert_eq!(std::fs::read(&marker).unwrap(), b"1");
+        let _cleared = std::fs::remove_dir_all(dir);
+    }
+
+    // DoD A1, A5: init may run before Rune captures cache_dir; the next sync must still write.
+    #[test]
+    fn sync_retries_when_the_cache_dir_appears() {
+        let dir = tmp("retry");
+        let mut idle = Idle::new();
+        idle.set_reading(true, 0);
+        idle.sync(None, 0, false);
+        assert!(!dir.join("folio_reading").exists());
+        idle.sync(Some(dir.as_path()), 0, false);
+        assert_eq!(std::fs::read(dir.join("folio_reading")).unwrap(), b"1");
+        let _cleared = std::fs::remove_dir_all(dir);
+    }
+
     // DoD A1, A5
     #[test]
     fn marker_tracks_bars_and_keep_awake() {
@@ -194,35 +246,22 @@ mod tests {
         let marker = dir.join("folio_reading");
         let mut idle = Idle::new();
         idle.set_reading(true, 0);
-        sync_at(
-            Some(dir.as_path()),
-            idle.hide_system_bars(),
-            idle.keep_screen_on(0),
-            true,
-        );
+        idle.sync(Some(dir.as_path()), 0, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
-        sync_at(
-            Some(dir.as_path()),
-            idle.hide_system_bars(),
-            idle.keep_screen_on(IDLE_MS),
-            false,
+        std::fs::write(&marker, b"SENTINEL").unwrap();
+        idle.sync(Some(dir.as_path()), 0, false);
+        assert_eq!(
+            std::fs::read(&marker).unwrap(),
+            b"SENTINEL",
+            "unchanged view must not touch the file"
         );
+        idle.sync(Some(dir.as_path()), IDLE_MS, false);
         assert_eq!(std::fs::read(&marker).unwrap(), b"0");
         idle.page_turn(IDLE_MS);
-        sync_at(
-            Some(dir.as_path()),
-            idle.hide_system_bars(),
-            idle.keep_screen_on(IDLE_MS),
-            true,
-        );
+        idle.sync(Some(dir.as_path()), IDLE_MS, true);
         assert_eq!(std::fs::read(&marker).unwrap(), b"1");
         idle.set_reading(false, IDLE_MS);
-        sync_at(
-            Some(dir.as_path()),
-            idle.hide_system_bars(),
-            idle.keep_screen_on(IDLE_MS),
-            true,
-        );
+        idle.sync(Some(dir.as_path()), IDLE_MS, false);
         assert!(!marker.exists());
         let _cleared = std::fs::remove_dir_all(dir);
     }

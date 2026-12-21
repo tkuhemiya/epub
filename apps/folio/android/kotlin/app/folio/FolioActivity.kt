@@ -26,6 +26,9 @@ import java.util.concurrent.Executors
  * Rune gap: a static page draws zero frames (DoD Q1), so Rust `view()` cannot expire
  * keep-awake. A Handler fires after [IDLE_MS]; the next page turn rewrites `folio_reading`
  * and this activity sets `FLAG_KEEP_SCREEN_ON` again.
+ *
+ * Chrome is re-read on resume, window focus, first frame, after an open, and ~100 ms after
+ * a touch (so Rust has handled the event). No poll.
  */
 class FolioActivity : RuneActivity() {
     private val main = Handler(Looper.getMainLooper())
@@ -34,13 +37,7 @@ class FolioActivity : RuneActivity() {
     private var barsHidden = false
     private var markerStamp = 0L
 
-    private val chromeTick =
-        object : Runnable {
-            override fun run() {
-                applyChrome()
-                main.postDelayed(this, CHROME_POLL_MS)
-            }
-        }
+    private val chromeSoon = Runnable { applyChrome() }
 
     private val sleep =
         Runnable {
@@ -49,21 +46,16 @@ class FolioActivity : RuneActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        applyCutout()
+        // Assign before applyChrome: if the first frame already ran in super.onCreate,
+        // Rune invokes this immediately so last-book-on-launch is not missed.
         runeView.onFirstFrame = { applyChrome() }
+        applyCutout()
         applyChrome()
     }
 
     override fun onResume() {
         super.onResume()
         applyChrome()
-        main.removeCallbacks(chromeTick)
-        main.post(chromeTick)
-    }
-
-    override fun onPause() {
-        main.removeCallbacks(chromeTick)
-        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -74,17 +66,18 @@ class FolioActivity : RuneActivity() {
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(chromeTick)
+        main.removeCallbacks(chromeSoon)
         main.removeCallbacks(sleep)
         copies.shutdownNow()
         super.onDestroy()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_UP && reading) {
-            setBarsVisible(false)
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP) {
+            scheduleChrome()
         }
-        return super.dispatchTouchEvent(ev)
+        return handled
     }
 
     override fun dispatchViewIntent(intent: Intent?): Boolean {
@@ -96,7 +89,9 @@ class FolioActivity : RuneActivity() {
         }
         val uri = intent.data ?: return super.dispatchViewIntent(intent)
         if (!uri.scheme.equals("content", ignoreCase = true)) {
-            return super.dispatchViewIntent(intent)
+            val handled = super.dispatchViewIntent(intent)
+            scheduleChrome()
+            return handled
         }
         copies.execute { deliverCopy(uri) }
         return true
@@ -120,8 +115,13 @@ class FolioActivity : RuneActivity() {
         main.post {
             if (isFinishing || isDestroyed) return@post
             runeView.handleOpenUrl(url)
-            applyChrome()
+            scheduleChrome()
         }
+    }
+
+    private fun scheduleChrome() {
+        main.removeCallbacks(chromeSoon)
+        main.postDelayed(chromeSoon, AFTER_EVENT_MS)
     }
 
     private fun applyChrome() {
@@ -133,7 +133,14 @@ class FolioActivity : RuneActivity() {
         if (readingNow != reading) {
             reading = readingNow
             setBarsVisible(!reading)
-            if (!reading) {
+            if (reading) {
+                markerStamp = stamp
+                if (awake) {
+                    armKeepAwake()
+                } else {
+                    disarmKeepAwake()
+                }
+            } else {
                 disarmKeepAwake()
                 markerStamp = 0L
             }
@@ -212,6 +219,6 @@ class FolioActivity : RuneActivity() {
         private const val MARKER = "folio_reading"
         private const val ERROR_UNREADABLE = "folio-error:unreadable"
         private const val IDLE_MS = 10L * 60L * 1000L
-        private const val CHROME_POLL_MS = 250L
+        private const val AFTER_EVENT_MS = 100L
     }
 }
