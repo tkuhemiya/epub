@@ -38,6 +38,10 @@ concurrency:
 env:
   CARGO_INCREMENTAL: "0"
 
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   host-perf:
     runs-on: ubuntu-latest
@@ -90,11 +94,85 @@ jobs:
             --history perf-history.jsonl \
             --warmup 1 \
             --runs 3
+      - name: Install Typst CLI
+        if: always()
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/typst/typst/releases/latest/download/typst-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ -C "$HOME/.local/bin" --strip-components=1 typst-x86_64-unknown-linux-musl/typst
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Render before-vs-after PNG chart with Typst
+        if: always()
+        run: |
+          if [ -f perf-report.json ]; then
+            python3 scripts/perf-chart-typst.py \
+              --report perf-report.json \
+              --typ perf-report.typ \
+              --png perf-report.png \
+              --ppi 144
+          fi
+      - name: Publish chart image to perf-charts branch
+        id: chart
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          if [ ! -f perf-report.png ]; then exit 0; fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            NAME="pr-${{ github.event.pull_request.number }}.png"
+          else
+            NAME="main.png"
+          fi
+          TMP=$(mktemp -d)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin perf-charts >/dev/null 2>&1; then
+            git fetch --depth=1 origin perf-charts
+            git worktree add "$TMP" FETCH_HEAD
+          else
+            git worktree add --detach "$TMP"
+            git -C "$TMP" checkout --orphan perf-charts
+            git -C "$TMP" rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp perf-report.png "$TMP/$NAME"
+          git -C "$TMP" add "$NAME"
+          if ! git -C "$TMP" diff --cached --quiet; then
+            git -C "$TMP" commit -m "Update $NAME (${GITHUB_SHA::7})"
+            git -C "$TMP" push origin HEAD:refs/heads/perf-charts
+          fi
+          git worktree remove --force "$TMP" || true
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "url=https://raw.githubusercontent.com/${{ github.repository }}/perf-charts/${NAME}?v=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
       - name: Write GitHub step summary
         if: always()
         run: |
+          if [ -n "${{ steps.chart.outputs.url }}" ]; then
+            echo "![Folio CI Performance Report](${{ steps.chart.outputs.url }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f perf-report.md ]; then
             cat perf-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Post or update PR comment with chart image
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHART_URL: ${{ steps.chart.outputs.url }}
+        run: |
+          if [ -z "$CHART_URL" ] || [ ! -f perf-report.md ]; then exit 0; fi
+          MARKER="<!-- folio-perf-report -->"
+          BODY=$(mktemp)
+          {
+            echo "$MARKER"
+            echo "![Folio CI Performance Report]($CHART_URL)"
+            echo ""
+            cat perf-report.md
+          } > "$BODY"
+          EXISTING=$(gh api "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${EXISTING}" -F body=@"$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" -F body=@"$BODY" >/dev/null
           fi
       - name: Upload performance artifacts
         if: always()
@@ -105,6 +183,8 @@ jobs:
           path: |
             perf-report.json
             perf-report.md
+            perf-report.typ
+            perf-report.png
             perf-history.jsonl
 
   # Dedicated hardware runner template (enable once a self-hosted runner with an S24 FE is attached).
