@@ -139,7 +139,7 @@ fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
     if open_path(s, None, Path::new(&path)).is_ok()
         && let Some(book) = &mut s.book
     {
-        let chapter = SCENE_CHAPTER.min(book.chapters.len().saturating_sub(1));
+        let chapter = SCENE_CHAPTER.min(book.chapter_count().saturating_sub(1));
         book.at = Spot {
             chapter,
             pos: Position::default(),
@@ -204,7 +204,7 @@ fn book_scene(s: &mut State, path: &str, chapter: usize) {
         && let Some(book) = &mut s.book
     {
         book.at = Spot {
-            chapter: chapter.min(book.chapters.len().saturating_sub(1)),
+            chapter: chapter.min(book.chapter_count().saturating_sub(1)),
             pos: Position::default(),
         };
     }

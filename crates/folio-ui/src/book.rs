@@ -16,11 +16,11 @@ pub struct Spot {
     pub pos: Position,
 }
 
-/// Reads a resource (an image) from the book by its path. The app supplies it, so the UI never
-/// touches files itself.
 /// The loader inside [`Resources`].
 pub type LoadResource = dyn Fn(&str) -> Option<Vec<u8>>;
 
+/// Reads a resource (an image) from the book by its path. The app supplies it, so the UI never
+/// touches files itself.
 #[derive(Clone)]
 pub struct Resources(pub Rc<LoadResource>);
 
@@ -30,22 +30,43 @@ impl std::fmt::Debug for Resources {
     }
 }
 
-/// A book, parsed and ready to lay out. The app builds it; the UI never reads files.
+/// Lazily loads one chapter and its image sizes when first needed (DoD Q3).
+pub type LoadChapter = dyn Fn(usize) -> Option<(Chapter, HashMap<String, (f32, f32)>)>;
+
+#[derive(Clone)]
+pub struct ChapterLoader(pub Rc<LoadChapter>);
+
+impl std::fmt::Debug for ChapterLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ChapterLoader")
+    }
+}
+
+/// A book, parsed (eagerly or lazily per chapter) and ready to lay out.
 #[derive(Debug)]
 pub struct Book {
     /// Content hash, the book's identity in the library (DoD L7b).
     pub id: String,
     pub title: String,
+    /// Eagerly parsed chapters (empty when `chapter_loader` is set).
     pub chapters: Vec<Chapter>,
     /// Pixel sizes of images by their path in the book.
     pub images: HashMap<String, (f32, f32)>,
     /// Where the reader is. Changes only when the reader turns or jumps, never on relayout, so a
     /// rotate-and-back lands on the same page (N3).
     pub at: Spot,
-    /// Characters before each chapter, for progress.
-    chars_before: Vec<usize>,
-    total_chars: usize,
+    /// Total spine items (matches `chapters.len()` for eager books).
+    chapter_count: usize,
+    /// Cumulative weight (chars for eager, uncompressed bytes for lazy) before each chapter.
+    weights_before: Vec<usize>,
+    /// Per-chapter weight (only used for lazy intra-chapter progress interpolation).
+    chapter_weights: Vec<usize>,
+    total_weight: usize,
     layouts: RefCell<Layouts>,
+    /// Optional lazy chapter loader and cache.
+    chapter_loader: Option<ChapterLoader>,
+    loaded_chapters: RefCell<HashMap<usize, Rc<Chapter>>>,
+    lazy_images: RefCell<HashMap<String, (f32, f32)>>,
     /// Where image bytes come from, when the app provides them.
     pub resources: Option<Resources>,
     decoded: RefCell<HashMap<String, rune::image::Image>>,
@@ -70,11 +91,15 @@ impl Book {
         chapters: Vec<Chapter>,
         images: HashMap<String, (f32, f32)>,
     ) -> Self {
-        let mut chars_before = Vec::with_capacity(chapters.len());
+        let count = chapters.len();
+        let mut weights_before = Vec::with_capacity(count);
+        let mut chapter_weights = Vec::with_capacity(count);
         let mut total = 0;
         for c in &chapters {
-            chars_before.push(total);
-            total += c.char_count();
+            weights_before.push(total);
+            let w = c.char_count();
+            chapter_weights.push(w);
+            total += w;
         }
         Self {
             id,
@@ -82,17 +107,82 @@ impl Book {
             chapters,
             images,
             at: Spot::default(),
-            chars_before,
-            total_chars: total,
+            chapter_count: count,
+            weights_before,
+            chapter_weights,
+            total_weight: total,
             layouts: RefCell::default(),
+            chapter_loader: None,
+            loaded_chapters: RefCell::default(),
+            lazy_images: RefCell::default(),
             resources: None,
             decoded: RefCell::default(),
         }
     }
 
+    /// Creates a lazily-loaded book where chapters parse on demand instead of blocking open (Q3).
+    #[must_use]
+    pub fn new_lazy(
+        id: String,
+        title: String,
+        chapter_sizes: Vec<usize>,
+        loader: ChapterLoader,
+    ) -> Self {
+        let count = chapter_sizes.len();
+        let mut weights_before = Vec::with_capacity(count);
+        let mut total = 0;
+        for &sz in &chapter_sizes {
+            weights_before.push(total);
+            total += sz;
+        }
+        Self {
+            id,
+            title,
+            chapters: Vec::new(),
+            images: HashMap::new(),
+            at: Spot::default(),
+            chapter_count: count,
+            weights_before,
+            chapter_weights: chapter_sizes,
+            total_weight: total,
+            layouts: RefCell::default(),
+            chapter_loader: Some(loader),
+            loaded_chapters: RefCell::default(),
+            lazy_images: RefCell::default(),
+            resources: None,
+            decoded: RefCell::default(),
+        }
+    }
+
+    /// Number of chapters (spine items) in the book.
+    #[must_use]
+    pub fn chapter_count(&self) -> usize {
+        if self.chapter_loader.is_some() {
+            self.chapter_count
+        } else {
+            self.chapters.len()
+        }
+    }
+
+    /// Returns chapter `index`, loading it lazily if needed.
+    pub fn chapter(&self, index: usize) -> Option<Rc<Chapter>> {
+        if let Some(loader) = &self.chapter_loader {
+            if let Some(ch) = self.loaded_chapters.borrow().get(&index) {
+                return Some(Rc::clone(ch));
+            }
+            let (ch, imgs) = (loader.0)(index)?;
+            self.lazy_images.borrow_mut().extend(imgs);
+            let rc = Rc::new(ch);
+            self.loaded_chapters
+                .borrow_mut()
+                .insert(index, Rc::clone(&rc));
+            return Some(rc);
+        }
+        self.chapters.get(index).cloned().map(Rc::new)
+    }
+
     /// The layout of a chapter at these settings, cached until the settings change.
     pub fn layout(&self, chapter: usize, settings: &Settings) -> Option<Rc<Layout>> {
-        let content = self.chapters.get(chapter)?;
         let mut cache = self.layouts.borrow_mut();
         if cache.settings.as_ref() != Some(settings) {
             cache.settings = Some(*settings);
@@ -101,14 +191,33 @@ impl Book {
         if let Some(l) = cache.chapters.get(&chapter) {
             return Some(Rc::clone(l));
         }
-        let images = &self.images;
+        drop(cache);
+
+        let content_eager = self.chapters.get(chapter);
+        let content_lazy = if content_eager.is_none() {
+            self.chapter(chapter)
+        } else {
+            None
+        };
+        let content = content_eager.or(content_lazy.as_deref())?;
+        let eager_images = &self.images;
+        let lazy_images = self.lazy_images.borrow();
         let layout = Rc::new(paginate(
             content,
             settings,
             &mut RuneMeasure(settings.typography.face),
-            &|p| images.get(p).copied(),
+            &|p| {
+                eager_images
+                    .get(p)
+                    .copied()
+                    .or_else(|| lazy_images.get(p).copied())
+            },
         ));
-        cache.chapters.insert(chapter, Rc::clone(&layout));
+        drop(lazy_images);
+        self.layouts
+            .borrow_mut()
+            .chapters
+            .insert(chapter, Rc::clone(&layout));
         Some(layout)
     }
 
@@ -154,7 +263,7 @@ impl Book {
                 chapter: self.at.chapter,
                 pos: layout.pages[page + 1].start,
             }),
-            Turn::Forward if self.at.chapter + 1 < self.chapters.len() => Some(Spot {
+            Turn::Forward if self.at.chapter + 1 < self.chapter_count() => Some(Spot {
                 chapter: self.at.chapter + 1,
                 pos: Position::default(),
             }),
@@ -188,7 +297,7 @@ impl Book {
         };
         let (Some(layout), Some(chapter)) = (
             self.layout(self.at.chapter, &settings),
-            self.chapters.get(self.at.chapter),
+            self.chapter(self.at.chapter),
         ) else {
             return 0;
         };
@@ -219,10 +328,42 @@ impl Book {
         u32::try_from(words).unwrap_or(u32::MAX)
     }
 
-    /// Fraction of the book before `at`, by characters (N5).
+    /// Fraction of the book before `at` (N5). Uses characters for eager books and uncompressed
+    /// spine byte weights for lazy books so progress never forces parsing the whole book.
     pub fn progress(&self) -> f32 {
-        if self.total_chars == 0 {
+        if self.total_weight == 0 {
             return 0.0;
+        }
+        let before = self
+            .weights_before
+            .get(self.at.chapter)
+            .copied()
+            .unwrap_or(0);
+        if self.chapter_loader.is_some() {
+            let ch_w = self
+                .chapter_weights
+                .get(self.at.chapter)
+                .copied()
+                .unwrap_or(0);
+            let within = self
+                .loaded_chapters
+                .borrow()
+                .get(&self.at.chapter)
+                .map_or(0, |ch| {
+                    let total = ch.char_count();
+                    if total == 0 {
+                        return 0;
+                    }
+                    let done: usize = ch
+                        .blocks
+                        .iter()
+                        .take(self.at.pos.block)
+                        .filter_map(folio_doc::Block::text)
+                        .map(|t| t.chars().count())
+                        .sum();
+                    ch_w.saturating_mul(done) / total
+                });
+            return ratio(before + within, self.total_weight);
         }
         let Some(chapter) = self.chapters.get(self.at.chapter) else {
             return 1.0;
@@ -234,8 +375,7 @@ impl Book {
             .filter_map(folio_doc::Block::text)
             .map(|t| t.chars().count())
             .sum();
-        let before = self.chars_before.get(self.at.chapter).copied().unwrap_or(0) + within;
-        ratio(before, self.total_chars)
+        ratio(before + within, self.total_weight)
     }
 
     /// Rounded reading progress (`0..=100`) without lossy float casts.

@@ -4,15 +4,16 @@
 //! library open (skipping re-hashing, avoiding full-buffer clones, lazy chapter parsing) and file
 //! open (DoD L7, L7b, Q3) show up directly in CI.
 
-use std::fs;
-use std::io::{self, Cursor, Write};
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, BufReader, Cursor, Read, Seek, Write};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use folio_doc::Styling;
 use folio_epub::Epub;
 use folio_layout::paginate;
-use folio_library::{BookMeta, Library, load};
+use folio_library::{BookMeta, Library, load_chapter};
 use folio_ui::{RuneMeasure, State, measuring_fonts};
 use serde_json::{Value, json};
 
@@ -57,7 +58,44 @@ fn pct(samples: &mut [f64], p: usize) -> f64 {
     samples.get(idx).copied().unwrap_or(0.0)
 }
 
-/// Mirrors `open_path` -> `build_book` -> `record_open` -> first chapter paginate.
+fn open_lazy_epub<R: Read + Seek>(
+    lib: &Library,
+    id: &str,
+    container: &mut Epub<R>,
+    settings: &folio_layout::Settings,
+) -> Result<(), String> {
+    let meta = &container.package().metadata;
+    let title = meta.title.clone().unwrap_or_else(|| "Untitled".to_owned());
+    let author = meta.creators.join(", ");
+    let _sizes = container.spine_sizes();
+    let mut css_cache = HashMap::new();
+    let (ch, imgs, _) = load_chapter(container, 0, Styling::Publisher, &mut css_cache);
+    let _layout = paginate(
+        &ch,
+        settings,
+        &mut RuneMeasure(settings.typography.face),
+        &|p| {
+            imgs.get(p).map(|&(w, h)| {
+                (
+                    f32::from(u16::try_from(w).unwrap_or(u16::MAX)),
+                    f32::from(u16::try_from(h).unwrap_or(u16::MAX)),
+                )
+            })
+        },
+    );
+    lib.save_meta(&BookMeta {
+        id: id.to_owned(),
+        title,
+        author,
+        opened_at: 0,
+        percent: 0,
+    })
+    .map_err(|e| e.to_string())?;
+    lib.set_last(id).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Mirrors `open_path` -> `build_book` (single ZIP open, no buffer clone, lazy ch 0).
 fn open_from_path(
     lib: &Library,
     path: &Path,
@@ -66,35 +104,22 @@ fn open_from_path(
     let t0 = Instant::now();
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let id = lib.add(&bytes).map_err(|e| e.to_string())?;
-    let _container = Epub::open(Cursor::new(bytes.clone())).map_err(|e| e.to_string())?;
-    let loaded = load(bytes, Styling::Publisher)?;
-    let _pages = loaded.chapters.first().map(|ch| {
-        paginate(
-            ch,
-            settings,
-            &mut RuneMeasure(settings.typography.face),
-            &|_| None,
-        )
-    });
-    lib.save_meta(&BookMeta {
-        id: id.clone(),
-        title: loaded.title,
-        author: loaded.authors.join(", "),
-        opened_at: 0,
-        percent: 0,
-    })
-    .map_err(|e| e.to_string())?;
-    lib.set_last(&id).map_err(|e| e.to_string())?;
+    let mut container = Epub::open(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    open_lazy_epub(lib, &id, &mut container, settings)?;
     Ok((id, ms(t0.elapsed())))
 }
 
-/// Mirrors `LibraryShelf::load_book` (re-reads private copy, currently re-hashes in `build_book`).
+/// Mirrors `LibraryShelf::load_book` (`BufReader<File>`, no SHA-256 re-hash, lazy ch 0).
 fn open_from_library(
     lib: &Library,
     id: &str,
     settings: &folio_layout::Settings,
 ) -> Result<f64, String> {
-    open_from_path(lib, &lib.book_path(id), settings).map(|(_, elapsed)| elapsed)
+    let t0 = Instant::now();
+    let file = File::open(lib.book_path(id)).map_err(|e| e.to_string())?;
+    let mut container = Epub::open(BufReader::new(file)).map_err(|e| e.to_string())?;
+    open_lazy_epub(lib, id, &mut container, settings)?;
+    Ok(ms(t0.elapsed()))
 }
 
 fn summarize(times: &[f64]) -> Value {

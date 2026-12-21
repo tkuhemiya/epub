@@ -100,14 +100,13 @@ pub fn view(s: &State, book: &Book, cx: &mut Cx<State>) -> El {
         );
 
     if s.menu {
-        // The page behind the menu goes soft, so the menu reads as on top of the book.
+        // Dim the page behind the menu without a full-screen blur pass (60/120 Hz mobile GPUs).
         let page = color(palette.page);
         root = root.child(
             el().key("menu-scrim")
                 .absolute(0.0, 0.0)
                 .size(width, height)
-                .backdrop_blur(6.0)
-                .fill(page.alpha(0.3)),
+                .fill(page.alpha(0.72)),
         );
         root = root.child(menu(s, book, palette, ink, width, height - bottom));
     }
@@ -252,16 +251,15 @@ fn theme_chip(key: &'static str, label: &'static str, mode: ThemeMode, selected:
 
 fn chapter_line(book: &Book) -> String {
     let percent = (book.progress() * 100.0).round();
-    book.chapters
-        .get(book.at.chapter)
-        .and_then(|c| c.title.as_deref())
+    book.chapter(book.at.chapter)
+        .and_then(|c| c.title.clone())
         .filter(|t| !t.is_empty())
         .map_or_else(
             || {
                 format!(
                     "Chapter {} of {} · {percent}%",
                     book.at.chapter + 1,
-                    book.chapters.len()
+                    book.chapter_count()
                 )
             },
             |title| format!("{title} · {percent}%"),

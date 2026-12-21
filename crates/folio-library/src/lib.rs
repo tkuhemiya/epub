@@ -23,7 +23,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use images::image_size;
-pub use load::{LoadedBook, load};
+pub use load::{LoadedBook, load, load_chapter, load_epub};
 pub use log::LoggedPage;
 pub use meta::BookMeta;
 pub use sha256::sha256_hex;

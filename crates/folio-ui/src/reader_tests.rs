@@ -439,3 +439,36 @@ fn dark_small_caps_drawn_height_matches_paginated_height() {
     }
     assert!(text_items > 0, "page should hold the small-caps paragraph");
 }
+
+#[test]
+fn lazy_book_loads_only_requested_chapters_and_estimates_progress() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use crate::ChapterLoader;
+
+    // DoD Q3, N5: opening a book parses only the active chapter and computes progress from sizes.
+    let loaded_calls = Rc::new(Cell::new(0usize));
+    let calls = Rc::clone(&loaded_calls);
+    let loader = ChapterLoader(Rc::new(move |idx: usize| {
+        calls.set(calls.get() + 1);
+        let xhtml = format!(
+            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Ch {idx}</title></head><body><p>Body {idx}</p></body></html>"#
+        );
+        let ch = parse_chapter(&xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap();
+        Some((ch, HashMap::new()))
+    }));
+    let book = Book::new_lazy("lazy".into(), "Lazy".into(), vec![100, 300], loader);
+    assert_eq!(book.chapter_count(), 2);
+    assert_eq!(
+        loaded_calls.get(),
+        0,
+        "no chapters parsed before first read"
+    );
+    let ch0 = book.chapter(0).unwrap();
+    assert_eq!(ch0.title.as_deref(), Some("Ch 0"));
+    assert_eq!(loaded_calls.get(), 1);
+    let _cached = book.chapter(0).unwrap();
+    assert_eq!(loaded_calls.get(), 1, "second read hits chapter cache");
+    assert_eq!(book.progress(), 0.0);
+}

@@ -18,7 +18,7 @@ use rune::{Align, Cx, El, el, text};
 use crate::style::{CAPTION, color};
 
 pub use activity::Activity;
-pub use book::{Book, Resources, Spot, Turn};
+pub use book::{Book, ChapterLoader, Resources, Spot, Turn};
 pub use fonts::{FAMILIES, FONTS, measuring_fonts};
 pub use measure::RuneMeasure;
 pub use turn::PageMove;

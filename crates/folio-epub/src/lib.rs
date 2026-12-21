@@ -35,12 +35,45 @@ impl<R: Read + Seek> Epub<R> {
         &self.package
     }
 
+    /// Uncompressed byte size of each spine item from the ZIP central directory (no decompression).
+    pub fn spine_sizes(&mut self) -> Vec<usize> {
+        let len = self.package.spine_len();
+        let mut sizes = Vec::with_capacity(len);
+        for i in 0..len {
+            let size = self
+                .package
+                .spine_item(i)
+                .and_then(|item| self.archive.by_name(&item.path).ok())
+                .map_or(0, |f| usize::try_from(f.size()).unwrap_or(0));
+            sizes.push(size);
+        }
+        sizes
+    }
+
     /// Raw bytes of the resource at a container path (as stored in `ManifestItem::path`).
     ///
     /// # Errors
     /// When no entry has that path, or it can't be read.
     pub fn resource(&mut self, path: &str) -> Result<Vec<u8>, EpubError> {
         read_bytes(&mut self.archive, path)
+    }
+
+    /// At most the first `limit` bytes of a resource (e.g. image header probing without
+    /// decompressing multi-megabyte plates).
+    ///
+    /// # Errors
+    /// When no entry has that path, or it can't be read.
+    pub fn resource_prefix(&mut self, path: &str, limit: usize) -> Result<Vec<u8>, EpubError> {
+        let file = self
+            .archive
+            .by_name(path)
+            .map_err(|_| EpubError::Missing(path.to_owned()))?;
+        let cap = usize::try_from(file.size()).unwrap_or(limit).min(limit);
+        let mut bytes = Vec::with_capacity(cap);
+        file.take(limit as u64)
+            .read_to_end(&mut bytes)
+            .map_err(EpubError::Io)?;
+        Ok(bytes)
     }
 
     /// Raw bytes of the spine item at `index`, in reading order.
@@ -64,7 +97,8 @@ fn read_bytes<R: Read + Seek>(
     let mut file = archive
         .by_name(path)
         .map_err(|_| EpubError::Missing(path.to_owned()))?;
-    let mut bytes = Vec::new();
+    let cap = usize::try_from(file.size()).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(cap);
     file.read_to_end(&mut bytes).map_err(EpubError::Io)?;
     Ok(bytes)
 }
