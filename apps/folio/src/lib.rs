@@ -49,6 +49,8 @@ pub fn spec() -> AppSpec<State> {
                 reading_scene(s, ThemeMode::Light, 0);
                 s.menu = true;
             }),
+            ("activity", |s| activity_scene(s, ThemeMode::Light)),
+            ("activity-dark", |s| activity_scene(s, ThemeMode::Dark)),
             ("face-literata", |s| face_scene(s, Face::Literata)),
             ("face-source-serif", |s| face_scene(s, Face::SourceSerif)),
             ("face-garamond", |s| face_scene(s, Face::Garamond)),
@@ -68,7 +70,7 @@ fn init() -> State {
     let mut s = State::default();
     let library = library();
     if let Some(lib) = &library {
-        s.shelf = Some(Rc::new(open::LibraryShelf(lib.clone())));
+        s.shelf = Some(Rc::new(open::LibraryShelf::new(lib.clone())));
     }
     let arg = rune::extra_args()
         .iter()
@@ -103,6 +105,45 @@ fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
             book.at.pos = start.unwrap_or_default();
         }
     }
+}
+
+/// The activity screen over a made-up year of reading, the same on every run (DoD P1).
+fn activity_scene(s: &mut State, theme: ThemeMode) {
+    use folio_core::{History, PageRead};
+    s.theme = theme;
+    // 2026-12-21. Reading most evenings, more at weekends, a two-week gap in spring.
+    let today = 20_808;
+    let mut reads = Vec::new();
+    let mut seed: u32 = 7;
+    for day in (today - 364)..=today {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let roll = (seed >> 16) % 100;
+        let gap = (today - 270..today - 256).contains(&day);
+        if gap || roll < 22 {
+            continue;
+        }
+        let weekend = matches!(folio_core::weekday(day), 0 | 6);
+        let pages = 4 + roll % 18 + if weekend { 14 } else { 0 };
+        for p in 0..pages {
+            reads.push(PageRead {
+                at: day * 86_400 + 19 * 3600 + i64::from(p) * 90,
+                offset: 0,
+                dwell_secs: 70 + (roll % 5) * 10,
+                words: 260,
+                book: "frankenstein".into(),
+                title: if day % 40 < 20 {
+                    "Frankenstein"
+                } else {
+                    "Middlemarch"
+                }
+                .into(),
+            });
+        }
+    }
+    s.activity = Some(folio_ui::Activity {
+        history: History::new(&reads, today),
+        selected: Some(today - 2),
+    });
 }
 
 /// The reading scene in one face (DoD T3, T11).

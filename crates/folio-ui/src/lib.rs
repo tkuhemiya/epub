@@ -1,5 +1,6 @@
 //! Folio's screens, as Rune views. Under `rune dev`, edits to function bodies here patch live.
 
+mod activity;
 mod book;
 mod fonts;
 mod home;
@@ -10,10 +11,11 @@ mod turn;
 
 use std::rc::Rc;
 
-use folio_core::{ThemeMode, Typography};
+use folio_core::{History, ThemeMode, Typography};
 use folio_layout::{Geometry, Settings};
 use rune::{Cx, El};
 
+pub use activity::Activity;
 pub use book::{Book, Resources, Spot, Turn};
 pub use fonts::{FAMILIES, FONTS, measuring_fonts};
 pub use measure::RuneMeasure;
@@ -22,6 +24,17 @@ pub use turn::PageMove;
 /// Where reading positions go. The app implements it over its library; the UI only calls it.
 pub trait Shelf: std::fmt::Debug {
     fn save_spot(&self, book: &str, spot: Spot);
+
+    /// A book was opened: the first page's reading time starts now (DoD R1).
+    fn book_opened(&self, _book: &str) {}
+
+    /// A page was read and turned away from. The app timestamps it and logs it (DoD R1, P4).
+    fn page_read(&self, _book: &str, _title: &str, _words: u32) {}
+
+    /// The reading history for the activity screen (P1). None where nothing is logged.
+    fn history(&self) -> Option<History> {
+        None
+    }
 }
 
 /// Millimetres per logical point on a Galaxy S24 FE: 1080 px across at about 385 ppi, 2.625 px
@@ -43,6 +56,8 @@ pub struct State {
     pub images: Option<Images>,
     /// The last page turn, which the page transition follows.
     pub last_move: PageMove,
+    /// The reading activity screen, when open (DoD P1).
+    pub activity: Option<Activity>,
 }
 
 /// Rune's image cache, wrapped so `State` can stay `Debug`.
@@ -134,21 +149,42 @@ impl State {
     fn turn_page(&mut self, m: PageMove) {
         let Some(book) = &mut self.book else { return };
         self.last_move = m;
+        let words = book.words_on_page();
         if book.turn(m.turn)
             && let Some(shelf) = &self.shelf
         {
             shelf.save_spot(&book.id, book.at);
+            shelf.page_read(&book.id, &book.title, words);
         }
+    }
+
+    /// Opens the reading activity screen with the history the app has logged (DoD P1).
+    pub fn open_activity(&mut self) {
+        self.menu = false;
+        let history = self
+            .shelf
+            .as_ref()
+            .and_then(|s| s.history())
+            .unwrap_or_default();
+        self.activity = Some(Activity {
+            history,
+            selected: None,
+        });
     }
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    if let Some(a) = &s.activity {
+        return activity::view(s, a, cx);
+    }
     match &s.book {
         Some(book) => reader::view(s, book, cx),
         None => home::view(s, cx),
     }
 }
 
+#[cfg(test)]
+mod activity_tests;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]

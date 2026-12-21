@@ -5,10 +5,12 @@ use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use folio_core::{History, PageRead, local_day};
 use folio_doc::{Position, Styling};
 use folio_epub::Epub;
-use folio_library::{Library, SavedSpot, sha256_hex};
+use folio_library::{Library, LoggedPage, SavedSpot, sha256_hex};
 use folio_ui::{Book, Resources, Shelf, Spot, State};
 
 /// Android-style application id, which names the data directory on desktop.
@@ -19,11 +21,76 @@ pub fn library() -> Option<Library> {
     rune::dirs::AppDirs::new(APP_ID).map(|d| Library::new(d.data().join("library")))
 }
 
-/// Saves positions into the library on every page turn.
+/// Saves positions into the library on every page turn, and logs each page read (DoD R1).
 #[derive(Debug)]
-pub struct LibraryShelf(pub Library);
+pub struct LibraryShelf {
+    pub library: Library,
+    /// The book on screen and when its current page appeared (unix seconds).
+    shown: RefCell<Option<(String, i64)>>,
+}
+
+impl LibraryShelf {
+    pub fn new(library: Library) -> Self {
+        Self {
+            library,
+            shown: RefCell::new(None),
+        }
+    }
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+}
+
+/// The phone's offset from UTC at `secs`, daylight saving included.
+fn offset_at(secs: i64) -> i32 {
+    rune::LocalTime::at(secs.saturating_mul(1000)).offset
+}
 
 impl Shelf for LibraryShelf {
+    fn book_opened(&self, book: &str) {
+        *self.shown.borrow_mut() = Some((book.to_owned(), now_secs()));
+    }
+
+    fn page_read(&self, book: &str, title: &str, words: u32) {
+        let now = now_secs();
+        let shown = self.shown.replace(Some((book.to_owned(), now)));
+        // Time is only known from when this book's page appeared.
+        let Some((on_screen, since)) = shown.filter(|(b, _)| b == book) else {
+            return;
+        };
+        let page = LoggedPage {
+            at: since,
+            offset: offset_at(since),
+            dwell_secs: u32::try_from((now - since).max(0)).unwrap_or(u32::MAX),
+            words,
+            book: on_screen,
+            title: title.to_owned(),
+        };
+        // A page that fails to log is lost from the chart; reading goes on.
+        let _logged = self.library.log_page(&page);
+    }
+
+    fn history(&self) -> Option<History> {
+        let reads: Vec<PageRead> = self
+            .library
+            .reading_log()
+            .into_iter()
+            .map(|p| PageRead {
+                at: p.at,
+                offset: p.offset,
+                dwell_secs: p.dwell_secs,
+                words: p.words,
+                book: p.book,
+                title: p.title,
+            })
+            .collect();
+        let now = now_secs();
+        Some(History::new(&reads, local_day(now, offset_at(now))))
+    }
+
     fn save_spot(&self, book: &str, spot: Spot) {
         let saved = SavedSpot {
             chapter: spot.chapter,
@@ -31,7 +98,7 @@ impl Shelf for LibraryShelf {
             byte: spot.pos.byte,
         };
         // A failed save keeps the previous position; nothing useful to show mid-page.
-        let _kept_previous = self.0.save_spot(book, saved);
+        let _kept_previous = self.library.save_spot(book, saved);
     }
 }
 
@@ -76,6 +143,9 @@ pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> R
                 byte: saved.byte,
             },
         };
+    }
+    if let Some(shelf) = &s.shelf {
+        shelf.book_opened(&book.id);
     }
     s.book = Some(book);
     s.menu = false;

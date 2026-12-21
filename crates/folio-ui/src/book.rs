@@ -181,6 +181,44 @@ impl Book {
         }
     }
 
+    /// Words on the page being shown, for the reading log (DoD R1).
+    pub fn words_on_page(&self) -> u32 {
+        let Some(settings) = self.last_settings() else {
+            return 0;
+        };
+        let (Some(layout), Some(chapter)) = (
+            self.layout(self.at.chapter, &settings),
+            self.chapters.get(self.at.chapter),
+        ) else {
+            return 0;
+        };
+        let page = layout.page_of(self.at.pos);
+        let Some(start) = layout.pages.get(page).map(|p| p.start) else {
+            return 0;
+        };
+        let end = layout.pages.get(page + 1).map(|p| p.start);
+        let last = end.map_or(chapter.blocks.len().saturating_sub(1), |e| e.block);
+        let mut words = 0usize;
+        for (b, block) in chapter
+            .blocks
+            .iter()
+            .enumerate()
+            .take(last + 1)
+            .skip(start.block)
+        {
+            let Some(text) = block.text() else { continue };
+            let from = if b == start.block { start.byte } else { 0 };
+            let to = match end {
+                Some(e) if e.block == b => e.byte,
+                _ => text.len(),
+            };
+            words += text
+                .get(from..to)
+                .map_or(0, |t| t.split_whitespace().count());
+        }
+        u32::try_from(words).unwrap_or(u32::MAX)
+    }
+
     /// Fraction of the book before `at`, by characters (N5).
     pub fn progress(&self) -> f32 {
         if self.total_chars == 0 {

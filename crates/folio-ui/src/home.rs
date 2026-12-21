@@ -1,6 +1,6 @@
 //! The screen you see when the app opens with no book.
 
-use rune::{Cx, El, col, text};
+use rune::{Cx, El, col, row, text};
 
 use crate::State;
 use crate::style::{BODY, CAPTION, HEADLINE, color};
@@ -31,6 +31,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(text(hint).key("hint").font(BODY).color(muted));
     if let Some(url) = &s.opened {
         page = page.child(text(url.clone()).key("opened").font(CAPTION).color(muted));
+    }
+    if s.shelf.is_some() {
+        page = page.child(
+            row()
+                .key("home-activity")
+                .mt(12.0)
+                .h(38.0)
+                .px(16.0)
+                .center()
+                .radius(19.0)
+                .fill(ink.alpha(0.06))
+                .child(text("Reading activity").font(CAPTION).color(ink))
+                .on_press(|s: &mut State| s.open_activity()),
+        );
     }
     page
 }
