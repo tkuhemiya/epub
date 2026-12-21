@@ -9,7 +9,8 @@ use crate::Turn;
 pub const SWIPE_MIN: f32 = 40.0;
 
 /// How far a page travels while it fades, in points. Short: the eye reads a hint of direction,
-/// not a slide across the screen.
+/// not a slide across the screen. OLED black (Dark, Night) uses 0: a fade with no slide, so
+/// the panel doesn't smear (DoD V2).
 const SHIFT: f32 = 18.0;
 
 /// Under 150 ms all told (N2). The leaving page is gone before the new one shows, so the two
@@ -48,11 +49,11 @@ pub fn swipe(dx: f32, dy: f32) -> Option<PageMove> {
 }
 
 /// Where the page a move brings in starts from, or where the page it removes goes to.
-fn shift(m: PageMove, toward_reader: bool) -> Vec2 {
+fn shift(m: PageMove, toward_reader: bool, distance: f32) -> Vec2 {
     let ahead = if m.turn == Turn::Forward {
-        SHIFT
+        distance
     } else {
-        -SHIFT
+        -distance
     };
     let d = if toward_reader { ahead } else { -ahead };
     if m.vertical {
@@ -62,12 +63,16 @@ fn shift(m: PageMove, toward_reader: bool) -> Vec2 {
     }
 }
 
+fn distance(oled: bool) -> f32 {
+    if oled { 0.0 } else { SHIFT }
+}
+
 /// The new page: comes in from ahead of the turn, hidden for the first part so the old page has
-/// left first.
+/// left first. `oled` drops the slide so Dark/Night only fade (DoD V2).
 #[must_use]
-pub fn arrive(m: PageMove) -> Transition {
+pub fn arrive(m: PageMove, oled: bool) -> Transition {
     let insertion = Effect {
-        offset: shift(m, true),
+        offset: shift(m, true, distance(oled)),
         opacity: 0.0,
         opacity_window: (0.4, 1.0),
         ..Effect::IDENTITY
@@ -82,9 +87,9 @@ pub fn arrive(m: PageMove) -> Transition {
 
 /// The old page: goes the other way and is gone by halfway.
 #[must_use]
-pub fn leave(m: PageMove) -> Transition {
+pub fn leave(m: PageMove, oled: bool) -> Transition {
     let removal = Effect {
-        offset: shift(m, false),
+        offset: shift(m, false, distance(oled)),
         opacity: 0.0,
         opacity_window: (0.5, 1.0),
         ..Effect::IDENTITY
@@ -99,8 +104,9 @@ pub fn leave(m: PageMove) -> Transition {
 
 #[cfg(test)]
 mod tests {
-    use super::{PageMove, swipe};
+    use super::{PageMove, arrive, leave, swipe};
     use crate::Turn;
+    use rune::Vec2;
 
     // DoD I1: swipes turn pages along either axis; short drags stay taps.
     #[test]
@@ -111,5 +117,18 @@ mod tests {
         assert_eq!(swipe(15.0, -150.0), m(Turn::Forward, true));
         assert_eq!(swipe(-15.0, 150.0), m(Turn::Back, true));
         assert_eq!(swipe(20.0, 20.0), None);
+    }
+
+    #[test]
+    fn oled_turns_fade_without_a_slide() {
+        // DoD V2, N2: Dark/Night keep an opacity-only crossfade so OLED black doesn't smear.
+        let m = PageMove::default();
+        assert_eq!(arrive(m, true).insertion.offset, Vec2::new(0.0, 0.0));
+        assert_eq!(leave(m, true).removal.offset, Vec2::new(0.0, 0.0));
+        let light = arrive(m, false).insertion.offset;
+        assert!(
+            light.x.abs() > 1.0,
+            "Light and Sepia still slide a hint of direction"
+        );
     }
 }

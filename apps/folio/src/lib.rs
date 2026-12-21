@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use folio_core::{Face, ThemeMode};
 use folio_doc::Position;
-use folio_ui::{Spot, State};
+use folio_ui::{Shelf, Spot, State};
 use rune::{App, AppSpec};
 
 pub use open::{library, local_path, open_bytes, open_path};
@@ -73,7 +73,14 @@ fn init() -> State {
     let mut s = State::default();
     let library = library();
     if let Some(lib) = &library {
-        s.shelf = Some(Rc::new(open::LibraryShelf::new(lib.clone())));
+        let shelf = open::LibraryShelf::new(lib.clone());
+        // Snapshots pick their own theme and face; a leftover prefs file must not tint them.
+        if !rune::is_headless()
+            && let Some((theme, typography)) = shelf.prefs()
+        {
+            s.apply_prefs(theme, typography);
+        }
+        s.shelf = Some(Rc::new(shelf));
     }
     let arg = rune::extra_args()
         .iter()
@@ -98,7 +105,7 @@ fn init() -> State {
 
 fn reading_scene(s: &mut State, theme: ThemeMode, turns: usize) {
     s.theme = theme;
-    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0);
+    let settings = s.page_settings(S24_FE.0, S24_FE.1, 0.0, 0.0, false);
     let path = std::env::var("FOLIO_BOOK").unwrap_or_else(|_| SCENE_BOOK.to_owned());
     if open_path(s, None, Path::new(&path)).is_ok()
         && let Some(book) = &mut s.book

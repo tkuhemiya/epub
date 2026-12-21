@@ -20,7 +20,7 @@ pub(crate) fn run(dir: &str, face: Option<&str>) -> Result<(), String> {
             .find(|f| f.id() == id)
             .ok_or_else(|| format!("no face {id}"))?;
     }
-    let settings = state.page_settings(412.0, 892.0, 0.0, 0.0);
+    let settings = state.page_settings(412.0, 892.0, 0.0, 0.0, false);
     let none = |_: &str| None;
     let mut out = io::stdout().lock();
     let (mut problems, mut pages) = (0usize, 0usize);

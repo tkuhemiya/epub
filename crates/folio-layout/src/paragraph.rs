@@ -96,12 +96,24 @@ pub fn prepare(
     } else {
         1.0
     };
+    // Body weight from the palette (V4) is applied here so measuring and drawing share it.
+    let body_weight = t.body_weight;
+    let mut style = InlineStyle {
+        size_em: rel,
+        ..st.text
+    };
+    if body && style.weight <= 400 {
+        style.weight = body_weight;
+    }
     let mut runs: Vec<Span> = spans
         .iter()
         .map(|s| {
             let mut s = s.clone();
             s.range = s.range.start + prefix..s.range.end + prefix;
             s.style.size_em *= scale;
+            if body && s.style.weight <= 400 {
+                s.style.weight = body_weight;
+            }
             s
         })
         .collect();
@@ -110,7 +122,7 @@ pub fn prepare(
             0,
             Span {
                 range: 0..prefix,
-                style: st.text,
+                style,
                 link: None,
                 noteref: false,
             },
@@ -144,10 +156,7 @@ pub fn prepare(
         size,
         line_height: size * t.line_height,
         align,
-        style: InlineStyle {
-            size_em: rel,
-            ..st.text
-        },
+        style,
         inset_left,
         inset_right,
     };

@@ -122,7 +122,7 @@ mod tests {
         let mut heights = Vec::new();
         for face in Face::ALL {
             s.typography.face = face;
-            heights.push(s.font_size() * x_height(face));
+            heights.push(s.font_size(false) * x_height(face));
         }
         let lo = heights.iter().copied().fold(f32::MAX, f32::min);
         let hi = heights.iter().copied().fold(0.0, f32::max);

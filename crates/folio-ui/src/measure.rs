@@ -35,7 +35,8 @@ pub fn alignment(a: TextAlign) -> Alignment {
 }
 
 /// The paragraph's font. Book text is set in the reader's face, whatever the publisher asked
-/// for (T14); only code keeps its monospace.
+/// for (T14); only code keeps its monospace. Weight comes from the paragraph (`prepare` already
+/// applied the palette body weight), so measuring and drawing share one conversion.
 pub fn base_style(p: &Paragraph, face: Face) -> TextStyle {
     let mut style = TextStyle {
         family: Family::Named(face.family()),
@@ -47,7 +48,21 @@ pub fn base_style(p: &Paragraph, face: Face) -> TextStyle {
     if p.style.family == FontFamily::Mono {
         style = style.mono();
     }
+    if p.style.small_caps {
+        style = style.features("'smcp' 1").tracking(p.size * 0.04);
+    }
     style
+}
+
+// Span-level smcp waits on Rune: measure_line_metrics_styled (rune-text measure/widths.rs:123) does not take SpanStyle features.
+
+/// Byte ranges that should draw a strikethrough.
+pub fn strike_ranges(spans: &[Span]) -> Vec<(usize, usize)> {
+    spans
+        .iter()
+        .filter(|s| s.style.decoration == Decoration::LineThrough)
+        .map(|s| (s.range.start, s.range.end))
+        .collect()
 }
 
 /// Rune spans for runs of a paragraph. `ink` colours links and decorations when drawing.
@@ -91,4 +106,63 @@ pub fn baseline_shifts(p: &Paragraph, spans: &[Span]) -> Vec<(std::ops::Range<us
             Baseline::Normal => None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{base_style, strike_ranges};
+    use folio_core::Face;
+    use folio_doc::{Decoration, InlineStyle, Span, TextAlign};
+    use folio_layout::Paragraph;
+
+    fn para(weight: u16, size: f32) -> Paragraph {
+        Paragraph {
+            text: "Hi".into(),
+            prefix: 0,
+            spans: Vec::new(),
+            size,
+            line_height: size * 1.45,
+            align: TextAlign::Start,
+            style: InlineStyle {
+                weight,
+                ..InlineStyle::default()
+            },
+            inset_left: 0.0,
+            inset_right: 0.0,
+        }
+    }
+
+    #[test]
+    fn base_style_uses_the_paragraph_weight() {
+        // DoD V4: body weight is on the paragraph after prepare(), not overlaid at draw.
+        let regular = base_style(&para(400, 18.0), Face::Literata);
+        let dark = base_style(&para(440, 18.0), Face::Literata);
+        let heading = base_style(&para(700, 18.0), Face::Literata);
+        assert!((regular.weight - 400.0).abs() < f32::EPSILON);
+        assert!((dark.weight - 440.0).abs() < f32::EPSILON);
+        assert!((heading.weight - 700.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn paragraph_small_caps_turn_on_smcp_and_tracking() {
+        let mut p = para(400, 20.0);
+        p.style.small_caps = true;
+        let style = base_style(&p, Face::Literata);
+        assert!(style.features.contains("smcp"));
+        assert!((style.tracking - 0.8).abs() < 0.01);
+    }
+
+    #[test]
+    fn line_through_becomes_a_strike_range() {
+        let spans = [Span {
+            range: 1..4,
+            style: InlineStyle {
+                decoration: Decoration::LineThrough,
+                ..InlineStyle::default()
+            },
+            link: None,
+            noteref: false,
+        }];
+        assert_eq!(strike_ranges(&spans), [(1, 4)]);
+    }
 }
