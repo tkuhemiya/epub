@@ -84,11 +84,11 @@
       "dod": ["L7", "L7b", "Q3"],
       "description": "Mirrors open_path (from Files: SHA-256 copy + parse + paginate ch 0) vs LibraryShelf::load_book (juggling 3 rounds across all 3 books).",
       "metrics": {
-        "files_open.median_ms": { "gate": 250.0, "target": 120.0, "unit": "ms", "kind": "timing" },
-        "files_open.max_ms": { "gate": 800.0, "target": 400.0, "unit": "ms", "kind": "timing" },
-        "library_open.median_ms": { "gate": 200.0, "target": 60.0, "unit": "ms", "kind": "timing" },
-        "library_open.p95_ms": { "gate": 500.0, "target": 150.0, "unit": "ms", "kind": "timing" },
-        "library_open.max_ms": { "gate": 600.0, "target": 200.0, "unit": "ms", "kind": "timing" },
+        "files_open.median_ms": { "gate": 250.0, "target": 100.0, "unit": "ms", "kind": "timing", "note": "Plus cold-start time when launched cold from Files." },
+        "files_open.max_ms": { "gate": 800.0, "target": 100.0, "unit": "ms", "kind": "timing", "note": "Plus cold-start time when launched cold from Files." },
+        "library_open.median_ms": { "gate": 200.0, "target": 30.0, "unit": "ms", "kind": "timing", "note": "In-app open should skip SHA-256 re-hash, buffer clone, and full-book parse." },
+        "library_open.p95_ms": { "gate": 500.0, "target": 50.0, "unit": "ms", "kind": "timing" },
+        "library_open.max_ms": { "gate": 600.0, "target": 80.0, "unit": "ms", "kind": "timing" },
         "memory_kb.peak_hwm": { "gate": 102400, "target": 102400, "unit": "KB", "kind": "memory" },
         "memory_kb.retention_growth_kb": { "gate": 2048, "target": 512, "unit": "KB", "kind": "memory", "no_relative": true }
       }
