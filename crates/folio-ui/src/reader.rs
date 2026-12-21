@@ -175,14 +175,14 @@ fn chip(key: String, label: El, selected: bool, ink: Color) -> El {
 }
 
 fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32) -> El {
-    let height = 270.0;
+    let height = 372.0;
     let percent = (book.progress() * 100.0).round();
     let chapter = format!(
         "Chapter {} of {} · {percent}%",
         book.at.chapter + 1,
         book.chapters.len()
     );
-    let mut themes = row().gap(10.0);
+    let mut themes = row().gap(8.0);
     for (key, label, mode) in [
         ("theme-light", "Light", ThemeMode::Light),
         ("theme-sepia", "Sepia", ThemeMode::Sepia),
@@ -219,6 +219,26 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         }
         faces = faces.child(line);
     }
+    let muted = ink.alpha(0.6);
+    // A small heading over each group keeps theme, font and the activity button apart.
+    let heading = |label: &str| {
+        text(label.to_owned())
+            .font(TextStyle {
+                size: 12.0,
+                weight: 600.0,
+                ..CAPTION
+            })
+            .color(ink.alpha(0.5))
+    };
+    let activity = row()
+        .key("open-activity")
+        .w_full()
+        .h(44.0)
+        .center()
+        .radius(22.0)
+        .border(1.0, ink.alpha(0.18))
+        .child(text("Reading activity").font(CAPTION).color(ink))
+        .on_press(|s: &mut State| s.open_activity());
     col()
         .key("menu")
         .absolute(0.0, bottom - height)
@@ -226,29 +246,24 @@ fn menu(s: &State, book: &Book, ink: Color, page: Color, width: f32, bottom: f32
         .fill(page)
         .px(24.0)
         .py(16.0)
-        .gap(8.0)
+        .gap(16.0)
         .border(1.0, ink.alpha(0.12))
         .child(
-            text(book.title.clone())
-                .key("menu-title")
-                .font(TextStyle {
-                    weight: 600.0,
-                    ..CAPTION
-                })
-                .color(ink),
-        )
-        .child(text(chapter).font(CAPTION).color(ink.alpha(0.6)))
-        .child(themes)
-        .child(faces)
-        .child(
-            row().child(
-                chip(
-                    "open-activity".to_owned(),
-                    text("Reading activity").font(CAPTION).color(ink),
-                    false,
-                    ink,
+            col()
+                .gap(4.0)
+                .child(
+                    text(book.title.clone())
+                        .key("menu-title")
+                        .font(TextStyle {
+                            weight: 600.0,
+                            ..CAPTION
+                        })
+                        .color(ink),
                 )
-                .on_press(|s: &mut State| s.open_activity()),
-            ),
+                .child(text(chapter).font(CAPTION).color(muted)),
         )
+        .child(col().gap(8.0).child(heading("Theme")).child(themes))
+        .child(col().gap(8.0).child(heading("Font")).child(faces))
+        .child(el().w_full().h(1.0).fill(ink.alpha(0.1)))
+        .child(activity)
 }
