@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use folio_core::{Face, ThemeMode};
 use folio_doc::Position;
-use folio_ui::{Spot, State};
+use folio_ui::{Shelf, Spot, State};
 use rune::{App, AppSpec};
 
 pub use open::{library, local_path, open_bytes, open_path};
@@ -69,7 +69,14 @@ fn init() -> State {
     let mut s = State::default();
     let library = library();
     if let Some(lib) = &library {
-        s.shelf = Some(Rc::new(open::LibraryShelf::new(lib.clone())));
+        let shelf = open::LibraryShelf::new(lib.clone());
+        // Snapshots pick their own theme and face; a leftover prefs file must not tint them.
+        if !rune::is_headless()
+            && let Some((theme, typography)) = shelf.prefs()
+        {
+            s.apply_prefs(theme, typography);
+        }
+        s.shelf = Some(Rc::new(shelf));
     }
     let arg = rune::extra_args()
         .iter()

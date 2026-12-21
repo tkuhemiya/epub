@@ -81,6 +81,10 @@ impl Face {
             Face::Atkinson => "atkinson",
         }
     }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|face| face.id() == id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -174,5 +178,14 @@ mod tests {
         let t = Typography::default();
         assert!(!t.bionic);
         assert_eq!(t.align, super::Align::Left);
+    }
+
+    #[test]
+    fn face_ids_round_trip() {
+        use super::Face;
+        for face in Face::ALL {
+            assert_eq!(Face::from_id(face.id()), Some(face));
+        }
+        assert_eq!(Face::from_id("comic-sans"), None);
     }
 }

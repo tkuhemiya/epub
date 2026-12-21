@@ -149,6 +149,37 @@ fn tapping_a_day_shows_its_minutes_pages_and_books() {
     );
 }
 
+#[test]
+fn the_day_detail_wraps_and_the_back_button_is_48dp() {
+    let history = History::new(
+        &[
+            read(TODAY - 3, 90, "Frankenstein"),
+            read(TODAY - 3, 120, "Middlemarch"),
+            read(TODAY - 3, 60, "Alice's Adventures in Wonderland"),
+        ],
+        TODAY,
+    );
+    let log = Rc::new(Log {
+        history: Some(history),
+        ..Log::default()
+    });
+    let mut rt = runtime(log);
+    tap(&mut rt, "reader");
+    tap(&mut rt, "open-activity");
+    tap(&mut rt, &format!("day-{}", TODAY - 3));
+    let back = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("activity-done"))
+        .unwrap();
+    assert!(back.rect[3] >= 48.0, "back is {} dp", back.rect[3]);
+    assert_eq!(back.role, "button");
+    assert!(
+        rt.elements().iter().any(|e| e.wrap),
+        "day detail should wrap long book lists"
+    );
+}
+
 // DoD R1: every page turned away from is logged with its book, title and words.
 #[test]
 fn turning_a_page_logs_the_page_just_read() {

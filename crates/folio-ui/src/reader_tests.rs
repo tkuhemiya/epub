@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use folio_core::{Face, ThemeMode};
+use folio_core::{Face, ThemeMode, Typography};
 use folio_doc::{Styling, parse_chapter};
 use folio_layout::paginate;
-use rune::{Env, Runtime};
+use rune::{ElementInfo, Env, Runtime};
 
 use crate::{Book, RuneMeasure, Shelf, Spot, State, view};
 
@@ -23,7 +23,9 @@ fn chapter(title: &str, paragraphs: usize) -> folio_doc::Chapter {
         )
         .unwrap();
     }
-    let xhtml = format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>"#);
+    let xhtml = format!(
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body>{body}</body></html>"#
+    );
     parse_chapter(&xhtml, "c.xhtml", Styling::Publisher, &mut |_| None).unwrap()
 }
 
@@ -44,6 +46,26 @@ impl Shelf for Recorder {
     fn save_spot(&self, _book: &str, spot: Spot) {
         self.0.borrow_mut().push(spot);
     }
+}
+
+#[derive(Debug, Default)]
+struct Prefs(RefCell<Option<(ThemeMode, Typography)>>);
+
+impl Shelf for Prefs {
+    fn save_spot(&self, _book: &str, _spot: Spot) {}
+    fn save_prefs(&self, theme: ThemeMode, typography: Typography) {
+        *self.0.borrow_mut() = Some((theme, typography));
+    }
+    fn prefs(&self) -> Option<(ThemeMode, Typography)> {
+        *self.0.borrow()
+    }
+}
+
+fn el(rt: &Runtime<State>, key: &str) -> ElementInfo {
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no {key}"))
 }
 
 fn reader(theme: ThemeMode) -> Runtime<State> {
@@ -243,4 +265,86 @@ fn tapping_the_progress_bar_opens_the_menu() {
         "tapping the progress bar should open the menu"
     );
     assert_eq!(at(&rt), start);
+}
+
+#[test]
+fn dark_body_is_larger_and_heavier_than_light() {
+    // DoD V4
+    let light = State {
+        theme: ThemeMode::Light,
+        ..State::default()
+    };
+    let dark = State {
+        theme: ThemeMode::Dark,
+        ..State::default()
+    };
+    assert!(dark.font_size() > light.font_size());
+    assert!(dark.body_weight() > light.body_weight());
+}
+
+#[test]
+fn theme_and_face_survive_a_relaunch() {
+    // Prefs persist like spots (DoD N4).
+    let shelf = Rc::new(Prefs::default());
+    let mut rt = reader(ThemeMode::Light);
+    rt.state.shelf = Some(shelf.clone());
+    tap(&mut rt, 206.0, 446.0);
+    assert!(rt.state.menu);
+    rt.click("theme-night");
+    if !rt.state.menu {
+        tap(&mut rt, 206.0, 446.0);
+    }
+    rt.click("face-inter");
+    assert_eq!(rt.state.theme, ThemeMode::Night);
+    assert_eq!(rt.state.typography.face, Face::Inter);
+    let (theme, typography) = shelf.prefs().unwrap();
+    let mut again = reader(ThemeMode::Light);
+    again.state.apply_prefs(theme, typography);
+    again.frame(0.0);
+    assert_eq!(again.state.theme, ThemeMode::Night);
+    assert_eq!(again.state.typography.face, Face::Inter);
+}
+
+#[test]
+fn the_menu_shows_the_chapter_title_and_48dp_chips() {
+    let mut rt = reader(ThemeMode::Light);
+    tap(&mut rt, 206.0, 446.0);
+    let chapter = el(&rt, "menu-chapter");
+    assert!(
+        chapter
+            .text
+            .as_deref()
+            .is_some_and(|t| t.starts_with("One ·")),
+        "{:?}",
+        chapter.text
+    );
+    for key in [
+        "theme-light",
+        "theme-sepia",
+        "face-literata",
+        "open-activity",
+    ] {
+        let chip = el(&rt, key);
+        assert!(chip.rect[3] >= 48.0, "{key} is {} dp tall", chip.rect[3]);
+        assert_eq!(chip.role, "button", "{key}");
+    }
+    assert_eq!(el(&rt, "theme-light").role, "button");
+}
+
+#[test]
+fn a_chapter_without_a_title_falls_back_to_chapter_n_of_m() {
+    let mut untitled = chapter("One", 30);
+    untitled.title = None;
+    let mut rt = reader(ThemeMode::Light);
+    rt.state.book.as_mut().unwrap().chapters[0] = untitled;
+    tap(&mut rt, 206.0, 446.0);
+    let chapter = el(&rt, "menu-chapter");
+    assert!(
+        chapter
+            .text
+            .as_deref()
+            .is_some_and(|t| t.contains("Chapter 1 of 2")),
+        "{:?}",
+        chapter.text
+    );
 }

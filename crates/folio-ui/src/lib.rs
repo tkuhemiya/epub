@@ -11,7 +11,7 @@ mod turn;
 
 use std::rc::Rc;
 
-use folio_core::{History, ThemeMode, Typography};
+use folio_core::{Face, History, ThemeMode, Typography};
 use folio_layout::{Geometry, Settings};
 use rune::{Cx, El};
 
@@ -33,6 +33,14 @@ pub trait Shelf: std::fmt::Debug {
 
     /// The reading history for the activity screen (P1). None where nothing is logged.
     fn history(&self) -> Option<History> {
+        None
+    }
+
+    /// Theme and type, so a relaunch keeps what you picked. Default is a no-op.
+    fn save_prefs(&self, _theme: ThemeMode, _typography: Typography) {}
+
+    /// Last saved theme and type, if any.
+    fn prefs(&self) -> Option<(ThemeMode, Typography)> {
         None
     }
 }
@@ -81,8 +89,23 @@ impl State {
     }
 
     /// Body font size in points for the x-height target (DoD T1), in the chosen face (T3).
+    /// Dark and Night are one step larger (DoD V4).
     pub fn font_size(&self) -> f32 {
-        self.typography.x_height_mm / MM_PER_POINT / fonts::x_height(self.typography.face)
+        self.font_size_for(false)
+    }
+
+    pub fn font_size_for(&self, system_dark: bool) -> f32 {
+        let mm = self.typography.x_height_mm * self.theme.palette(system_dark).size_scale();
+        mm / MM_PER_POINT / fonts::x_height(self.typography.face)
+    }
+
+    /// Body weight. Dark and Night are slightly heavier so light ink doesn't look thin (DoD V4).
+    pub fn body_weight(&self) -> f32 {
+        self.body_weight_for(false)
+    }
+
+    pub fn body_weight_for(&self, system_dark: bool) -> f32 {
+        f32::from(self.theme.palette(system_dark).body_weight())
     }
 
     /// The page settings for a window, which pagination depends on.
@@ -93,6 +116,17 @@ impl State {
         safe_top: f32,
         safe_bottom: f32,
     ) -> Settings {
+        self.page_settings_for(width, height, safe_top, safe_bottom, false)
+    }
+
+    pub fn page_settings_for(
+        &self,
+        width: f32,
+        height: f32,
+        safe_top: f32,
+        safe_bottom: f32,
+        system_dark: bool,
+    ) -> Settings {
         Settings {
             geometry: Geometry {
                 width,
@@ -101,8 +135,30 @@ impl State {
                 inset_bottom: safe_bottom + 36.0,
             },
             typography: self.typography,
-            font_size: self.font_size(),
+            font_size: self.font_size_for(system_dark),
         }
+    }
+
+    pub fn set_theme(&mut self, theme: ThemeMode) {
+        self.theme = theme;
+        self.persist_prefs();
+    }
+
+    pub fn set_face(&mut self, face: Face) {
+        self.typography.face = face;
+        self.persist_prefs();
+    }
+
+    fn persist_prefs(&self) {
+        if let Some(shelf) = &self.shelf {
+            shelf.save_prefs(self.theme, self.typography);
+        }
+    }
+
+    /// Applies prefs loaded from the shelf (theme and face).
+    pub fn apply_prefs(&mut self, theme: ThemeMode, typography: Typography) {
+        self.theme = theme;
+        self.typography = typography;
     }
 
     /// DoD I1: left 30% goes back, the centre opens the menu, the rest goes forward.

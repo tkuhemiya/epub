@@ -7,7 +7,7 @@ use rune::tok::TextStyle;
 use rune::{Color, Cx, Drag, El, LocalTime, Tx, col, el, row, text};
 
 use crate::State;
-use crate::style::{BODY, CAPTION, HEADLINE, color};
+use crate::style::{BODY, CAPTION, HEADLINE, STAT, color};
 
 /// Columns on the chart: a year of weeks, the current one last, drawn as two half-year rows so
 /// a square is big enough to see and touch on a phone.
@@ -111,7 +111,7 @@ fn at(i: i64) -> f32 {
 pub fn view(s: &State, a: &Activity, cx: &mut Cx<State>) -> El {
     let palette = s.theme.palette(cx.system_dark());
     let ink = color(palette.text);
-    let muted = ink.alpha(0.62);
+    let muted = color(palette.muted);
     let (width, _) = cx.window_size();
     let [top, right, bottom, left] = cx.safe_area();
     let inner = width - left - right - 2.0 * SIDE;
@@ -143,11 +143,12 @@ fn header(ink: Color, reading: bool) -> El {
         .child(
             row()
                 .key("activity-done")
-                .h(38.0)
+                .h(48.0)
                 .px(16.0)
                 .center()
-                .radius(19.0)
+                .radius(24.0)
                 .fill(ink.alpha(0.08))
+                .role("button")
                 .child(
                     text(if reading { "Back to reading" } else { "Back" })
                         .font(CAPTION)
@@ -166,7 +167,7 @@ fn stats(a: &Activity, inner: f32, ink: Color, muted: Color) -> El {
             .key(key.to_owned())
             .w(half)
             .gap(4.0)
-            .child(text(value).font(TextStyle::new(24.0, 600.0)).color(ink))
+            .child(text(value).font(STAT).color(ink))
             .child(text(label.to_owned()).font(CAPTION).color(muted))
     };
     col()
@@ -327,7 +328,13 @@ fn detail(a: &Activity, inner: f32, ink: Color, muted: Color) -> El {
             .color(ink),
     );
     if !rest.is_empty() {
-        c = c.child(text(rest.to_owned()).w(inner).font(BODY).color(muted));
+        c = c.child(
+            text(rest.to_owned())
+                .w(inner)
+                .font(BODY)
+                .color(muted)
+                .wrap(),
+        );
     }
     c
 }
