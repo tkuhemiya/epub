@@ -118,6 +118,10 @@ impl Shelf for LibraryShelf {
         });
     }
 
+    fn settle(&self) {
+        self.library();
+    }
+
     fn book_opened(&self, book: &str) {
         *self.shown.borrow_mut() = Some((book.to_owned(), now_secs()));
     }
@@ -300,5 +304,45 @@ impl Shelf for LibraryShelf {
 
     fn look_up(&self, word: &str) {
         chrome::look_up(word);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use folio_library::{Library, SavedSpot};
+    use folio_ui::State;
+
+    use super::LibraryShelf;
+    use crate::{fixture, open_bytes};
+
+    // DoD N4: a book opened from another app starts at the last page read, even when saving that
+    // page is still waiting for the disk.
+    #[test]
+    fn opening_a_book_waits_for_its_last_page_to_be_saved() {
+        let dir = std::env::temp_dir().join(format!("folio-settle-{}", std::process::id()));
+        let library = Library::new(&dir);
+        let shelf = Rc::new(LibraryShelf::new(library.clone()));
+        let mut s = State {
+            shelf: Some(shelf.clone()),
+            ..State::default()
+        };
+        let epub = fixture::epub().unwrap();
+        open_bytes(&mut s, Some(&library), epub.clone()).unwrap();
+        let id = s.book.as_ref().unwrap().id.clone();
+        shelf.later.write(move |l| {
+            std::thread::sleep(Duration::from_millis(300));
+            let spot = SavedSpot {
+                chapter: 1,
+                block: 0,
+                byte: 0,
+            };
+            l.save_spot(&id, spot).unwrap();
+        });
+        open_bytes(&mut s, Some(&library), epub).unwrap();
+        assert_eq!(s.book.as_ref().unwrap().at.chapter, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

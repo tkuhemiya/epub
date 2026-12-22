@@ -61,6 +61,9 @@ pub enum Import {
 pub trait Shelf: std::fmt::Debug {
     fn save_spot(&self, book: &str, spot: Spot);
 
+    /// Waits until everything saved so far can be read back, by anyone.
+    fn settle(&self) {}
+
     /// A book was opened: the first page's reading time starts now (DoD R1).
     fn book_opened(&self, _book: &str) {}
 

@@ -50,6 +50,10 @@ pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Resul
 /// # Errors
 /// When the bytes aren't a readable EPUB, or the library copy can't be written.
 pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> Result<(), String> {
+    // The book is read through a shelf of its own, which can't see what this one has yet to save.
+    if let Some(shelf) = &s.shelf {
+        shelf.settle();
+    }
     let shelf = library.map(|l| LibraryShelf::new(l.clone()));
     let id = match library {
         Some(lib) => lib.add(&bytes).map_err(|_| UNREADABLE.to_owned())?,
