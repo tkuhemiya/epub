@@ -1,5 +1,5 @@
 //! A small CSS parser for the subset EPUBs use (DoD L2): rules with selector lists and
-//! declarations. At-rules (@media, @font-face, @page, @supports) are skipped for now.
+//! declarations, `@font-face`, and `@media` for screens. Other at-rules are skipped.
 
 use crate::selector::Selector;
 
@@ -19,6 +19,8 @@ pub struct Rule {
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
     pub rules: Vec<Rule>,
+    /// The body of each `@font-face`.
+    pub faces: Vec<Vec<Decl>>,
 }
 
 impl Stylesheet {
@@ -27,6 +29,7 @@ impl Stylesheet {
         let src = strip_comments(src);
         let bytes = src.as_bytes();
         let mut rules = Vec::new();
+        let mut faces = Vec::new();
         let mut i = 0;
         while i < bytes.len() {
             i = skip_ws(bytes, i);
@@ -34,7 +37,25 @@ impl Stylesheet {
                 break;
             }
             if bytes[i] == b'@' {
-                i = skip_at_rule(bytes, i);
+                let end = skip_at_rule(bytes, i);
+                if let Some((prelude, body)) = src
+                    .get(i + 1..end.min(src.len()))
+                    .and_then(|r| r.split_once('{'))
+                {
+                    let body = body.trim_end().strip_suffix('}').unwrap_or(body);
+                    let prelude = prelude.trim().to_ascii_lowercase();
+                    if prelude == "font-face" {
+                        faces.push(parse_declarations(body));
+                    } else if matches!(
+                        prelude.as_str(),
+                        "media all" | "media screen" | "media only screen"
+                    ) {
+                        let inner = Self::parse(body);
+                        rules.extend(inner.rules);
+                        faces.extend(inner.faces);
+                    }
+                }
+                i = end;
                 continue;
             }
             let Some(open) = find(bytes, i, b'{') else {
@@ -55,8 +76,15 @@ impl Stylesheet {
             }
             i = close + 1;
         }
-        Self { rules }
+        Self { rules, faces }
     }
+}
+
+/// The first `url(...)` in a value, unquoted.
+pub fn url(value: &str) -> Option<&str> {
+    let rest = &value[value.find("url(")? + 4..];
+    let inner = rest.get(..rest.find(')')?)?;
+    Some(inner.trim().trim_matches(['"', '\'']))
 }
 
 /// Parses `name: value; ...` (a rule body or a style attribute).
@@ -193,6 +221,11 @@ mod tests {
         assert!(sheet.rules[0].decls[1].important);
         assert_eq!(sheet.rules[0].decls[1].value, "0");
         assert_eq!(sheet.rules[1].decls[0].name, "font-size");
+        assert_eq!(sheet.faces.len(), 1);
+        assert_eq!(super::url(&sheet.faces[0][1].value), Some("a.ttf"));
+        let screen =
+            Stylesheet::parse("@media screen { p { margin: 0 } } @media print { p { margin: 0 } }");
+        assert_eq!(screen.rules.len(), 1);
     }
 
     #[test]

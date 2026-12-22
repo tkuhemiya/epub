@@ -50,7 +50,4 @@ jobs:
       - name: Paginate, ragged (N1, N3)
         run: ./target/release/folio-cli paginate corpus
       - name: Paginate, justified (N1, N3, T7)
-        # T7's word-spacing bound needs hyphenation (T8); until it lands this step reports
-        # the 95th-percentile space without failing the run.
-        continue-on-error: true
         run: ./target/release/folio-cli paginate corpus literata justified

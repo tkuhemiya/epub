@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<head><title>Selectors</title><link rel="stylesheet" href="book.css"/><style>
+em { font-weight: bold } .class { font-weight: bold } #id { font-weight: bold } [title] { font-weight: bold }
+[lang="la"] { font-weight: bold } p[class~="two"] { font-weight: bold } p[class^="sta"] { font-weight: bold }
+p[class$="end"] { font-weight: bold } p[class*="mid"] { font-weight: bold } div.a b, div.a > i { font-weight: bold; font-style: normal }
+.n + p { font-weight: bold } .g ~ .t { font-weight: bold } ul li:first-child { font-weight: bold } ul li:last-child { font-style: italic }
+ol li:nth-child(2n) { font-weight: bold } .o p:only-child { font-weight: bold } .x p:not(.skip) { font-weight: bold }
+section p:first-of-type { font-weight: bold } p:hover { display: none } p::before { content: "SECRET" }
+</style></head>
+<body>
+<h2>Selectors</h2>
+<p class="name">Everything bold was matched</p>
+<p><em>type</em>, <span class="class">class</span>, <span id="id">id</span>, <span title="t">[title]</span>, <span lang="la">[lang="la"]</span></p>
+<p class="one two">[class~="two"]</p><p class="starts">[class^="sta"]</p><p class="the-end">[class$="end"]</p><p class="a-mid-b">[class*="mid"]</p>
+<div class="a"><p><b>descendant</b></p></div>
+<p class="n">Not this one, but</p><p>adjacent sibling</p><p class="g">Nor this, but a</p><p>Nor this</p><p class="t">general sibling</p>
+<ul><li>:first-child</li><li>neither</li><li>:last-child, italic</li></ul>
+<ol><li>odd</li><li>:nth-child(2n)</li></ol>
+<div class="o"><p>:only-child</p></div><div class="x"><p>:not(.skip)</p><p class="skip">skipped</p></div>
+<section><p>:first-of-type</p><p>not this</p></section>
+</body></html>

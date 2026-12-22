@@ -5,16 +5,20 @@
 //! supported subset (see `docs/CSS.md`, DoD L2); the reader's own settings are applied later, at layout.
 
 mod build;
+mod cfi;
 mod css;
+mod flow;
 mod model;
 mod path;
 mod selector;
 mod style;
+mod table;
 
+pub use cfi::{book_cfi, chapter_of_cfi};
 pub use css::Stylesheet;
 pub use model::{
-    Baseline, Block, BlockContent, BlockRole, BlockStyle, Chapter, Decoration, FontFamily,
-    InlineStyle, Position, Span, TextAlign,
+    Baseline, Block, BlockContent, BlockRole, BlockStyle, Cell, Chapter, Column, Decoration,
+    FontFamily, FontFile, ImageWidth, InlineStyle, Position, Row, Side, Source, Span, TextAlign,
 };
 
 /// Why a chapter couldn't be read.
@@ -58,6 +62,7 @@ pub fn parse_chapter(
     let doc = roxmltree::Document::parse_with_options(&source, options)
         .map_err(|e| DocError(e.to_string()))?;
     let mut sheets = Vec::new();
+    let mut fonts = BookFonts::default();
     if styling == Styling::Publisher {
         for node in doc.descendants().filter(roxmltree::Node::is_element) {
             match node.tag_name().name() {
@@ -66,19 +71,69 @@ pub fn parse_chapter(
                         .attribute("rel")
                         .is_some_and(|r| r.to_ascii_lowercase().contains("stylesheet")) =>
                 {
-                    if let Some(href) = node.attribute("href")
-                        && let Some(css) = load(&path::resolve(path, href))
-                    {
-                        sheets.push(Stylesheet::parse(&css));
+                    if let Some(href) = node.attribute("href") {
+                        let at = path::resolve(path, href);
+                        if let Some(css) = load(&at) {
+                            let sheet = Stylesheet::parse(&css);
+                            fonts.add(&sheet, &at);
+                            sheets.push(sheet);
+                        }
                     }
                 }
-                "style" => sheets.push(Stylesheet::parse(node.text().unwrap_or_default())),
+                "style" => {
+                    let sheet = Stylesheet::parse(node.text().unwrap_or_default());
+                    fonts.add(&sheet, path);
+                    sheets.push(sheet);
+                }
                 _ => {}
             }
         }
     }
-    let styler = style::Styler::new(sheets);
-    Ok(build::Builder::new(&styler, path).build(doc.root_element()))
+    let styler = style::Styler::new(sheets, fonts.families.clone(), styling == Styling::Plain);
+    let mut chapter = build::Builder::new(&styler, path).build(doc.root_element());
+    chapter.families = fonts.families;
+    chapter.fonts = fonts.files;
+    Ok(chapter)
+}
+
+/// The book's `@font-face` rules, gathered over its stylesheets.
+#[derive(Default)]
+struct BookFonts {
+    families: Vec<String>,
+    files: Vec<FontFile>,
+}
+
+impl BookFonts {
+    /// Adds a sheet's fonts; their files are relative to `base`, the sheet's own path.
+    fn add(&mut self, sheet: &Stylesheet, base: &str) {
+        for face in &sheet.faces {
+            let value = |name: &str| {
+                face.iter()
+                    .find(|d| d.name == name)
+                    .map(|d| d.value.as_str())
+            };
+            let (Some(name), Some(src)) = (value("font-family"), value("src").and_then(css::url))
+            else {
+                continue;
+            };
+            let name = name.trim().trim_matches(['"', '\'']);
+            let known = self
+                .families
+                .iter()
+                .position(|f| f.eq_ignore_ascii_case(name));
+            let index = known.unwrap_or_else(|| {
+                self.families.push(name.to_owned());
+                self.families.len() - 1
+            });
+            let Ok(family) = u16::try_from(index) else {
+                return;
+            };
+            self.files.push(FontFile {
+                family,
+                path: path::resolve(base, src),
+            });
+        }
+    }
 }
 
 /// HTML named entities XML doesn't know, and their characters.

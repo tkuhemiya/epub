@@ -1,0 +1,3 @@
+/* Shared by every page of the fixture book. Each page adds the properties it is about. */
+h2 { text-align: center }
+.name { font-family: monospace; font-size: 0.8em; margin-top: 1em }

@@ -15,14 +15,19 @@ path = "src/main.rs"
 
 [features]
 hot = ["rune/hot"]
+# Logs how long each touch took to reach the screen, for `scripts/touch-latency.py` (DoD Q2).
+touch-trace = []
 
 [dependencies]
 folio-core.workspace = true
 folio-doc.workspace = true
 folio-epub.workspace = true
+folio-layout.workspace = true
 folio-library.workspace = true
 folio-ui.workspace = true
 rune.workspace = true
+serde_json.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

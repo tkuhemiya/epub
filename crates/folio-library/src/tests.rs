@@ -90,6 +90,7 @@ fn the_reading_log_keeps_pages_in_order_and_skips_a_torn_line() {
         words: 260,
         book: "abc123".into(),
         title: title.into(),
+        ..LoggedPage::default()
     };
     lib.log_page(&page(
         1_700_000_000,
@@ -115,13 +116,13 @@ fn the_reading_log_keeps_pages_in_order_and_skips_a_torn_line() {
 }
 
 #[test]
-fn theme_and_face_prefs_survive_a_reopen() {
+fn settings_survive_a_reopen() {
     let lib = temp_library("prefs");
     assert_eq!(lib.prefs(), None);
-    lib.save_prefs("night", "garamond").unwrap();
-    lib.save_prefs("dark", "inter").unwrap();
+    lib.save_prefs("theme=night\n").unwrap();
+    lib.save_prefs("theme=dark\n").unwrap();
     let reopened = Library::new(lib.root());
-    assert_eq!(reopened.prefs(), Some(("dark".into(), "inter".into())));
+    assert_eq!(reopened.prefs().as_deref(), Some("theme=dark\n"));
     std::fs::remove_dir_all(lib.root()).unwrap();
 }
 
@@ -152,6 +153,7 @@ fn meta_round_trips_and_entries_sort_by_recent() {
         author: "Author One".into(),
         opened_at: 100,
         percent: 15,
+        standing: crate::Standing::default(),
     })
     .unwrap();
     lib.save_meta(&crate::BookMeta {
@@ -160,6 +162,7 @@ fn meta_round_trips_and_entries_sort_by_recent() {
         author: "Author Two".into(),
         opened_at: 200,
         percent: 0,
+        standing: crate::Standing::default(),
     })
     .unwrap();
     lib.save_percent(&a, 42).unwrap();
@@ -170,4 +173,150 @@ fn meta_round_trips_and_entries_sort_by_recent() {
     assert_eq!(entries[1].title, "Alpha Line");
     assert_eq!(entries[1].percent, 42);
     std::fs::remove_dir_all(lib.root()).unwrap();
+}
+
+// DoD L8: a status and collections of the reader's own outlast reopening the book.
+#[test]
+fn standing_is_kept_when_the_book_is_opened_again() {
+    let lib = temp_library("standing");
+    let meta = crate::BookMeta {
+        id: "a".into(),
+        title: "Alpha".into(),
+        author: String::new(),
+        opened_at: 1,
+        percent: 0,
+        standing: crate::Standing::default(),
+    };
+    lib.save_meta(&meta).unwrap();
+    lib.set_standing("a", |s| {
+        s.status = Some("finished".into());
+        s.collections = vec!["Sea stories".into(), "To lend".into()];
+    })
+    .unwrap();
+    lib.record_open(crate::BookMeta {
+        opened_at: 9,
+        ..meta
+    })
+    .unwrap();
+    let kept = lib.meta("a").unwrap();
+    assert_eq!(kept.opened_at, 9);
+    assert_eq!(kept.standing.status.as_deref(), Some("finished"));
+    assert_eq!(kept.standing.collections, ["Sea stories", "To lend"]);
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}
+
+fn logged(at: i64, size: &str) -> crate::LoggedPage {
+    crate::LoggedPage {
+        at,
+        dwell_secs: 30,
+        words: 250,
+        book: "abc".into(),
+        title: "A Book".into(),
+        chapter: 2,
+        settings: vec![
+            ("size".into(), size.into()),
+            ("theme".into(), "custom #000000 #ffffff".into()),
+        ],
+        ..crate::LoggedPage::default()
+    }
+}
+
+// DoD R2: the log shows a change of settings at the right page, and older lines still read.
+#[test]
+fn pages_are_logged_with_their_settings() {
+    let lib = temp_library("log-settings");
+    std::fs::create_dir_all(lib.root()).unwrap();
+    let old = "1600000000 0 42 260 abc A Book\n";
+    std::fs::write(lib.root().join("reading-log"), old).unwrap();
+    let pages = [
+        logged(1_700_000_000, "1.00"),
+        logged(1_700_000_030, "1.00"),
+        logged(1_700_000_060, "1.20"),
+    ];
+    for page in &pages {
+        lib.log_page(page).unwrap();
+    }
+    let log = lib.reading_log();
+    assert_eq!(log.len(), 4);
+    assert_eq!((log[0].at, log[0].words), (1_600_000_000, 260));
+    assert_eq!(log[1..], pages);
+    let sets = std::fs::read_to_string(lib.root().join("log-settings")).unwrap();
+    assert_eq!(sets.lines().count(), 2, "each set is written once");
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}
+
+// DoD R3, R6: friction is kept, and deleting leaves no rows of anything.
+#[test]
+fn deleting_the_log_leaves_no_rows() {
+    let lib = temp_library("delete");
+    let f = crate::LoggedFriction {
+        at: 5,
+        offset: 0,
+        kind: "undo".into(),
+        book: "abc".into(),
+    };
+    lib.log_friction(&f).unwrap();
+    lib.log_page(&logged(1, "1.00")).unwrap();
+    assert_eq!(lib.friction_log(), [f]);
+    lib.delete_log().unwrap();
+    assert_eq!(lib.reading_log(), []);
+    assert_eq!(lib.friction_log(), []);
+    assert!(!lib.root().join("log-settings").exists());
+    std::fs::remove_dir_all(lib.root()).unwrap();
+}
+
+// DoD L10: everything comes back on a fresh install, and restoring twice adds nothing.
+#[test]
+fn a_backup_restores_onto_a_fresh_library() {
+    let lib = temp_library("backup");
+    let id = lib.add(b"pretend epub").unwrap();
+    let spot = SavedSpot {
+        chapter: 1,
+        block: 2,
+        byte: 3,
+    };
+    lib.save_spot(&id, spot).unwrap();
+    lib.save_highlights(&id, Some("[]")).unwrap();
+    lib.save_look(&id, Some("theme=night\n")).unwrap();
+    lib.save_prefs("theme=sepia\n").unwrap();
+    lib.add_font(b"pretend font").unwrap();
+    lib.log_page(&logged(10, "1.00")).unwrap();
+    let fresh = temp_library("restore");
+    for _ in 0..2 {
+        for (name, path) in lib.backup_files() {
+            fresh
+                .restore_file(&name, &std::fs::read(path).unwrap())
+                .unwrap();
+        }
+    }
+    assert_eq!(fresh.ids(), lib.ids());
+    assert_eq!(fresh.spot(&id), Some(spot));
+    assert_eq!(fresh.highlights(&id), lib.highlights(&id));
+    assert_eq!(fresh.look(&id), lib.look(&id));
+    assert_eq!(fresh.prefs(), lib.prefs());
+    assert_eq!(fresh.fonts(), lib.fonts());
+    assert_eq!(fresh.reading_log(), lib.reading_log());
+    for name in ["../evil", "books/../../evil", "books/.hidden", "other"] {
+        assert!(fresh.restore_file(name, b"x").is_err(), "{name}");
+    }
+    std::fs::remove_dir_all(lib.root()).unwrap();
+    std::fs::remove_dir_all(fresh.root()).unwrap();
+}
+
+// Restoring onto a phone that has been read on since keeps both histories, in order.
+#[test]
+fn restoring_merges_reading_logs() {
+    let (old, now) = (temp_library("merge-old"), temp_library("merge-now"));
+    old.log_page(&logged(10, "1.00")).unwrap();
+    old.log_page(&logged(30, "1.00")).unwrap();
+    now.log_page(&logged(20, "1.20")).unwrap();
+    for (name, path) in old.backup_files() {
+        now.restore_file(&name, &std::fs::read(path).unwrap())
+            .unwrap();
+    }
+    let log = now.reading_log();
+    assert_eq!(log.iter().map(|p| p.at).collect::<Vec<_>>(), [10, 20, 30]);
+    assert_eq!(log[1].settings[0].1, "1.20");
+    std::fs::remove_dir_all(old.root()).unwrap();
+    std::fs::remove_dir_all(now.root()).unwrap();
 }

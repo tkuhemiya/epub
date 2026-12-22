@@ -34,6 +34,20 @@ pub enum Face {
     Inter,
     /// Sans drawn for low-vision legibility: distinct letterforms, open counters.
     Atkinson,
+    /// A font file the reader added.
+    Imported(ImportedFace),
+}
+
+/// A font the reader imported (DoD T11). The app reads it once at startup and keeps the names
+/// for the life of the process, so a face stays a small `Copy` value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ImportedFace {
+    /// Stable id: `font-` and the start of the file's hash.
+    pub id: &'static str,
+    /// The family name inside the font file, also its label.
+    pub family: &'static str,
+    /// x-height in thousandths of the font size, so it is matched like a bundled face (T3).
+    pub x_height_milli: u16,
 }
 
 impl Face {
@@ -55,6 +69,7 @@ impl Face {
             Face::SourceSans => "Source Sans",
             Face::Inter => "Inter",
             Face::Atkinson => "Atkinson",
+            Face::Imported(f) => f.family,
         }
     }
 
@@ -67,6 +82,7 @@ impl Face {
             Face::SourceSans => "Source Sans 3",
             Face::Inter => "Inter",
             Face::Atkinson => "Atkinson Hyperlegible Next",
+            Face::Imported(f) => f.family,
         }
     }
 
@@ -79,6 +95,7 @@ impl Face {
             Face::SourceSans => "source-sans",
             Face::Inter => "inter",
             Face::Atkinson => "atkinson",
+            Face::Imported(f) => f.id,
         }
     }
 
@@ -105,13 +122,52 @@ pub struct Typography {
     pub letter_spacing_em: f32,
     pub word_spacing_em: f32,
     pub bionic: bool,
-    /// Optical body weight. Dark and Night use 440 so light ink doesn't look thin (V4).
+    /// Body weight, the same in every theme so a theme never moves the text (V4).
     pub body_weight: u16,
 }
 
 impl Typography {
     pub const LINE_HEIGHT_RANGE: (f32, f32) = (1.2, 2.0);
     pub const LETTER_SPACING_RANGE: (f32, f32) = (0.0, 0.35);
+    pub const WORD_SPACING_RANGE: (f32, f32) = (0.0, 0.6);
+    pub const MARGIN_RANGE: (f32, f32) = (0.05, 0.25);
+    /// The default on-screen x-height (T1).
+    pub const X_HEIGHT_MM: f32 = 1.5;
+    /// Text size relative to the default (T2).
+    pub const SCALE_RANGE: (f32, f32) = (0.8, 3.0);
+    /// One step of the size control: under 1 sp at the default size (T2).
+    pub const SCALE_STEP: f32 = 0.05;
+
+    /// Text size relative to the default.
+    #[must_use]
+    pub fn scale(&self) -> f32 {
+        self.x_height_mm / Self::X_HEIGHT_MM
+    }
+
+    /// Sets the text size relative to the default, within range and on a step (T2).
+    #[must_use]
+    pub fn with_scale(mut self, scale: f32) -> Self {
+        let (lo, hi) = Self::SCALE_RANGE;
+        let snapped = (scale / Self::SCALE_STEP).round() * Self::SCALE_STEP;
+        self.x_height_mm = snapped.clamp(lo, hi) * Self::X_HEIGHT_MM;
+        self
+    }
+
+    /// Sets word spacing within range, never below the letter spacing (T6).
+    #[must_use]
+    pub fn with_word_spacing(mut self, em: f32) -> Self {
+        let (lo, hi) = Self::WORD_SPACING_RANGE;
+        self.word_spacing_em = em.clamp(lo, hi).max(self.letter_spacing_em);
+        self
+    }
+
+    /// Sets the side margin as a fraction of the page width, within range (T10).
+    #[must_use]
+    pub fn with_margin(mut self, fraction: f32) -> Self {
+        let (lo, hi) = Self::MARGIN_RANGE;
+        self.margin_fraction = fraction.clamp(lo, hi);
+        self
+    }
 
     /// Sets letter spacing within range; word spacing never falls below it (T6).
     #[must_use]
@@ -139,7 +195,7 @@ impl Default for Typography {
     fn default() -> Self {
         Self {
             face: Face::Literata,
-            x_height_mm: 1.5,
+            x_height_mm: Self::X_HEIGHT_MM,
             line_height: 1.45,
             target_cpl: 60,
             max_cpl: 75,
@@ -181,6 +237,25 @@ mod tests {
         let t = Typography::default();
         assert!(!t.bionic);
         assert_eq!(t.align, super::Align::Left);
+    }
+
+    // DoD T2: 0.8x to 3x, in steps under 1 sp at the default size (about 17 sp).
+    #[test]
+    fn size_runs_from_four_fifths_to_three_times_in_small_steps() {
+        let t = Typography::default();
+        assert!((t.with_scale(0.1).scale() - 0.8).abs() < 1e-4);
+        assert!((t.with_scale(9.0).scale() - 3.0).abs() < 1e-4);
+        const { assert!(Typography::SCALE_STEP * 20.0 <= 1.0) };
+        let next = t.with_scale(t.scale() + Typography::SCALE_STEP);
+        assert!(next.x_height_mm > t.x_height_mm);
+    }
+
+    // DoD T6, T10
+    #[test]
+    fn word_spacing_and_margins_stay_in_range() {
+        let t = Typography::default().with_letter_spacing(0.12);
+        assert!((t.with_word_spacing(0.0).word_spacing_em - 0.12).abs() < 1e-6);
+        assert!((t.with_margin(0.0).margin_fraction - 0.05).abs() < 1e-6);
     }
 
     #[test]

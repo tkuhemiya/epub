@@ -7,25 +7,83 @@ use folio_layout::{Line, Measure, Paragraph};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use rune::text::{Alignment, RichLayoutOptions, measure_line_metrics_styled, measure_styled};
 use rune::tok::TextStyle;
 use rune::{Color, Family};
 
-/// Measures with Rune's text engine on this thread, in the reader's face.
-pub struct RuneMeasure(pub Face);
+/// Measures with Rune's text engine on this thread, in the reader's face, or the book's own
+/// where its formatting is wanted.
+#[derive(Debug, Clone)]
+pub struct RuneMeasure {
+    pub face: Face,
+    /// The registered families of the book's fonts, as the chapter numbers them.
+    pub fonts: Rc<[Option<&'static str>]>,
+}
+
+impl RuneMeasure {
+    /// The reader's face only.
+    pub fn new(face: Face) -> Self {
+        Self {
+            face,
+            fonts: Rc::default(),
+        }
+    }
+
+    /// The font family a run is set in.
+    fn family(&self, family: FontFamily) -> &'static str {
+        match family {
+            FontFamily::Embedded(i) => self
+                .fonts
+                .get(usize::from(i))
+                .copied()
+                .flatten()
+                .unwrap_or(self.face.family()),
+            FontFamily::Serif => Face::SourceSerif.family(),
+            FontFamily::Sans => Face::SourceSans.family(),
+            FontFamily::Body | FontFamily::Mono => self.face.family(),
+        }
+    }
+
+    /// The paragraph's font. Book text is set in the reader's face, whatever the publisher asked
+    /// for (T14), and only code keeps its monospace, unless the book's formatting is on: `prepare`
+    /// decides which. It also applied the body weight, so measuring and drawing share
+    /// one conversion.
+    pub fn base_style(&self, p: &Paragraph) -> TextStyle {
+        let mut style = TextStyle {
+            family: Family::Named(self.family(p.style.family)),
+            ..TextStyle::new(p.size, f32::from(p.style.weight)).lh(p.line_height)
+        }
+        .tracking(p.letter_spacing);
+        if p.style.italic {
+            style = style.italic();
+        }
+        if p.style.family == FontFamily::Mono {
+            style = style.mono();
+        }
+        if p.style.small_caps {
+            style = style
+                .features("'smcp' 1")
+                .tracking(p.letter_spacing + p.size * 0.04);
+        }
+        style
+    }
+}
 
 impl Measure for RuneMeasure {
     fn lines(&mut self, p: &Paragraph, width: f32) -> Vec<Line> {
         let spans = runs(p, &p.spans, None);
         let options = RichLayoutOptions::new().align(alignment(p.align));
-        measure_line_metrics_styled(&p.text, &spans, base_style(p, self.0), Some(width), options)
+        measure_line_metrics_styled(&p.text, &spans, self.base_style(p), Some(width), options)
             .into_iter()
             .map(|m| Line {
                 range: m.range,
                 top: m.block_min,
                 bottom: m.block_max,
                 spacing: 0.0,
+                tracking: 0.0,
+                hyphen: false,
             })
             .collect()
     }
@@ -34,7 +92,7 @@ impl Measure for RuneMeasure {
         let Some(text) = p.text.get(range.clone()) else {
             return 0.0;
         };
-        let key = width_key(p, self.0, &range, text);
+        let key = width_key(p, self.family(p.style.family), &range, text);
         if let Some(w) = WIDTHS.with_borrow(|m| m.get(&key).copied()) {
             return w;
         }
@@ -51,7 +109,7 @@ impl Measure for RuneMeasure {
             })
             .collect();
         let runs = runs(p, &spans, None);
-        let style = base_style(p, self.0);
+        let style = self.base_style(p);
         let w = measure_styled(text, &runs, &[], style, None, RichLayoutOptions::new()).0;
         WIDTHS.with_borrow_mut(|m| {
             // A book repeats its words; a bound keeps a long session from growing without end.
@@ -61,6 +119,18 @@ impl Measure for RuneMeasure {
             m.insert(key, w);
         });
         w
+    }
+
+    fn hyphen(&mut self, p: &Paragraph) -> f32 {
+        measure_styled(
+            "-",
+            &[],
+            &[],
+            self.base_style(p),
+            None,
+            RichLayoutOptions::new(),
+        )
+        .0
     }
 }
 
@@ -74,10 +144,21 @@ thread_local! {
 /// A run over part of a word: where, and the weight, slant, monospace and relative size.
 type Run = (usize, usize, u16, bool, bool, u32);
 
-/// Everything a word's width depends on: face, size, weight, slant and the runs over it.
-type WidthKey = (&'static str, u32, u16, bool, bool, String, Vec<Run>);
+/// Everything a word's width depends on.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct WidthKey {
+    family: &'static str,
+    size: u32,
+    letter_spacing: u32,
+    weight: u16,
+    italic: bool,
+    mono: bool,
+    small_caps: bool,
+    text: String,
+    runs: Vec<Run>,
+}
 
-fn width_key(p: &Paragraph, face: Face, range: &Range<usize>, text: &str) -> WidthKey {
+fn width_key(p: &Paragraph, family: &'static str, range: &Range<usize>, text: &str) -> WidthKey {
     let st = &p.style;
     let runs = p
         .spans
@@ -95,15 +176,17 @@ fn width_key(p: &Paragraph, face: Face, range: &Range<usize>, text: &str) -> Wid
             )
         })
         .collect();
-    (
-        face.id(),
-        p.size.to_bits(),
-        st.weight,
-        st.italic,
-        st.family == FontFamily::Mono,
-        text.to_owned(),
+    WidthKey {
+        family,
+        size: p.size.to_bits(),
+        letter_spacing: p.letter_spacing.to_bits(),
+        weight: st.weight,
+        italic: st.italic,
+        mono: st.family == FontFamily::Mono,
+        small_caps: st.small_caps,
+        text: text.to_owned(),
         runs,
-    )
+    }
 }
 
 pub fn alignment(a: TextAlign) -> Alignment {
@@ -112,26 +195,6 @@ pub fn alignment(a: TextAlign) -> Alignment {
         TextAlign::Center => Alignment::Center,
         TextAlign::End => Alignment::End,
     }
-}
-
-/// The paragraph's font. Book text is set in the reader's face, whatever the publisher asked
-/// for (T14); only code keeps its monospace. Weight comes from the paragraph (`prepare` already
-/// applied the palette body weight), so measuring and drawing share one conversion.
-pub fn base_style(p: &Paragraph, face: Face) -> TextStyle {
-    let mut style = TextStyle {
-        family: Family::Named(face.family()),
-        ..TextStyle::new(p.size, f32::from(p.style.weight)).lh(p.line_height)
-    };
-    if p.style.italic {
-        style = style.italic();
-    }
-    if p.style.family == FontFamily::Mono {
-        style = style.mono();
-    }
-    if p.style.small_caps {
-        style = style.features("'smcp' 1").tracking(p.size * 0.04);
-    }
-    style
 }
 
 // Span-level smcp waits on Rune: measure_line_metrics_styled (rune-text measure/widths.rs:123) does not take SpanStyle features.
@@ -190,7 +253,7 @@ pub fn baseline_shifts(p: &Paragraph, spans: &[Span]) -> Vec<(std::ops::Range<us
 
 #[cfg(test)]
 mod tests {
-    use super::{base_style, strike_ranges};
+    use super::{RuneMeasure, strike_ranges};
     use folio_core::Face;
     use folio_doc::{Decoration, InlineStyle, Span, TextAlign};
     use folio_layout::Paragraph;
@@ -209,15 +272,18 @@ mod tests {
             },
             inset_left: 0.0,
             inset_right: 0.0,
+            hang: 0.0,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
         }
     }
 
     #[test]
     fn base_style_uses_the_paragraph_weight() {
-        // DoD V4: body weight is on the paragraph after prepare(), not overlaid at draw.
-        let regular = base_style(&para(400, 18.0), Face::Literata);
-        let dark = base_style(&para(440, 18.0), Face::Literata);
-        let heading = base_style(&para(700, 18.0), Face::Literata);
+        // Body weight is on the paragraph after prepare(), not overlaid at draw.
+        let regular = RuneMeasure::new(Face::Literata).base_style(&para(400, 18.0));
+        let dark = RuneMeasure::new(Face::Literata).base_style(&para(440, 18.0));
+        let heading = RuneMeasure::new(Face::Literata).base_style(&para(700, 18.0));
         assert!((regular.weight - 400.0).abs() < f32::EPSILON);
         assert!((dark.weight - 440.0).abs() < f32::EPSILON);
         assert!((heading.weight - 700.0).abs() < f32::EPSILON);
@@ -227,7 +293,7 @@ mod tests {
     fn paragraph_small_caps_turn_on_smcp_and_tracking() {
         let mut p = para(400, 20.0);
         p.style.small_caps = true;
-        let style = base_style(&p, Face::Literata);
+        let style = RuneMeasure::new(Face::Literata).base_style(&p);
         assert!(style.features.contains("smcp"));
         assert!((style.tracking - 0.8).abs() < 0.01);
     }
@@ -244,5 +310,39 @@ mod tests {
             noteref: false,
         }];
         assert_eq!(strike_ranges(&spans), [(1, 4)]);
+    }
+
+    // DoD T7: justifying counts on each letter of a tracked word taking up exactly the points it
+    // is given, so no pair of letters may be drawn as one glyph in any bundled face.
+    #[test]
+    fn tracked_words_grow_by_what_each_letter_is_given() {
+        let _fonts = crate::measuring_fonts();
+        let letters: Vec<char> = ('a'..='z').chain('A'..='Z').collect();
+        for face in Face::ALL {
+            let style = RuneMeasure::new(face).base_style(&para(400, 17.0));
+            let width = |text: &str, extra: f32| {
+                let spaced = [rune::SpanStyle::new(0, text.len()).letter_spacing(extra)];
+                let options = super::RichLayoutOptions::new();
+                super::measure_styled(text, &[], &spaced, style, None, options).0
+            };
+            for first in &letters {
+                // One line of every pair with this letter first: "aa ab ac ...".
+                let row: Vec<String> = letters.iter().map(|b| format!("{first}{b}")).collect();
+                let row: Vec<&str> = row
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|w| folio_layout::tracked(w).count() == 1)
+                    .collect();
+                let row = row.join(" ");
+                let given = 4.0 * f32::from(u16::try_from(row.len()).unwrap());
+                let grew = width(&row, 4.0) - width(&row, 0.0);
+                // A lost ligature is several points out, even with kerning on the other side.
+                assert!(
+                    (grew - given).abs() < 1.0,
+                    "{}: {grew} not {given}: {row}",
+                    face.id()
+                );
+            }
+        }
     }
 }

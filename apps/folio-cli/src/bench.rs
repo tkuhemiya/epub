@@ -11,9 +11,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use folio_core::{Align, Face, ThemeMode};
 use folio_doc::Styling;
 use folio_epub::Epub;
-use folio_layout::paginate;
-use folio_library::{BookMeta, Library, load};
-use folio_ui::{RuneMeasure, State, measuring_fonts};
+use folio_layout::{English, paginate};
+use folio_library::{BookMeta, Library, Standing, load};
+use folio_ui::{RuneMeasure, State, as_in_a_window, measuring_fonts};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
@@ -93,7 +93,7 @@ fn paginate_book(
         let layout = paginate(
             ch,
             settings,
-            &mut RuneMeasure(settings.typography.face),
+            &mut RuneMeasure::new(settings.typography.face),
             &none,
         );
         times.push(ms(t0.elapsed()));
@@ -119,8 +119,10 @@ fn measure_reflow(chapter: &folio_doc::Chapter, base: &State) -> Value {
             892.0,
             412.0,
         ),
+        // Not held to a limit: see `measure_warm_reflow`, which is. It stays because the memory
+        // figures that follow were first recorded after it.
         (
-            "narrow_384dp",
+            "narrow_outside_a_window",
             ThemeMode::Light,
             Face::Literata,
             384.0,
@@ -130,18 +132,16 @@ fn measure_reflow(chapter: &folio_doc::Chapter, base: &State) -> Value {
     let none = |_: &str| None;
     let mut out = serde_json::Map::new();
     for (name, theme, face, w, h) in cases {
-        let mut s = State {
-            theme,
-            typography: base.typography,
-            ..State::default()
-        };
-        s.typography.face = face;
-        let settings = s.page_settings(w, h, 0.0, 0.0, theme == ThemeMode::Dark);
+        let mut s = State::default();
+        s.look.theme = theme;
+        s.look.typography = base.look.typography;
+        s.look.typography.face = face;
+        let settings = s.page_settings(w, h, 0.0, 0.0);
         let t0 = Instant::now();
         let layout = paginate(
             chapter,
             &settings,
-            &mut RuneMeasure(settings.typography.face),
+            &mut RuneMeasure::new(settings.typography.face),
             &none,
         );
         out.insert(
@@ -153,6 +153,35 @@ fn measure_reflow(chapter: &folio_doc::Chapter, base: &State) -> Value {
         );
     }
     Value::Object(out)
+}
+
+/// A chapter laid out again at another width while its words are still shaped, as when the phone is
+/// turned back: the median of five, each with a text engine of its own.
+///
+/// The engine is a window's. The one for measuring outside a window drops text every 64 calls, so
+/// the same code took 2 ms or 30 depending on how many calls the rest of the benchmark had made.
+fn measure_warm_reflow(chapter: &folio_doc::Chapter) -> Value {
+    let lay = |w: f32, h: f32| {
+        let settings = State::default().page_settings(w, h, 0.0, 0.0);
+        let t0 = Instant::now();
+        let measure = &mut RuneMeasure::new(settings.typography.face);
+        let layout = paginate(chapter, &settings, measure, &|_: &str| None);
+        (ms(t0.elapsed()), layout.pages.len())
+    };
+    // A thread of its own, away from this one's `measuring_fonts`.
+    let samples = std::thread::scope(|s| {
+        let run = s.spawn(|| {
+            let sample = || {
+                let _shaped = lay(892.0, 412.0);
+                lay(384.0, 800.0)
+            };
+            (0..5).map(|_| as_in_a_window(sample)).collect::<Vec<_>>()
+        });
+        run.join().unwrap_or_default()
+    });
+    let pages = samples.first().map_or(0, |(_, pages)| *pages);
+    let mut times: Vec<f64> = samples.into_iter().map(|(took, _)| took).collect();
+    json!({ "ms": round2(percentile_ms(&mut times, 50)), "pages": pages })
 }
 
 fn round2(v: f64) -> f64 {
@@ -181,6 +210,7 @@ fn measure_library_add(
         author: authors.join(", "),
         opened_at: 0,
         percent: 0,
+        standing: Standing::default(),
     })
     .map_err(|e| e.to_string())?;
     let lib_add_ms = ms(t_lib.elapsed());
@@ -265,7 +295,7 @@ fn run_load_and_paginate(epub_path: &str) -> Result<(Value, u64, u64), String> {
     let (blocks, chars, words, svg_refs) = book_stats(&loaded);
 
     let state = State::default();
-    let s24 = state.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    let s24 = state.page_settings(412.0, 892.0, 0.0, 0.0);
     let (pages_s24, mut ragged_times) = paginate_book(&loaded.chapters, &s24);
     let ragged_total_ms: f64 = ragged_times.iter().copied().sum();
     let first_chapter_ms = ragged_times.first().copied().unwrap_or(0.0);
@@ -276,14 +306,16 @@ fn run_load_and_paginate(epub_path: &str) -> Result<(Value, u64, u64), String> {
     let mem_after_pag = read_proc_mem();
 
     let mut just_state = State::default();
-    just_state.typography.align = Align::Justify;
-    let s24_just = just_state.page_settings(412.0, 892.0, 0.0, 0.0, false);
+    just_state.look.typography.align = Align::Justify;
+    let mut s24_just = just_state.page_settings(412.0, 892.0, 0.0, 0.0);
+    // Hyphenated, as an English book is (DoD T8).
+    s24_just.language = Some(English::American);
     let (pages_just, mut just_times) = paginate_book(&loaded.chapters, &s24_just);
     let just_total_ms: f64 = just_times.iter().copied().sum();
     let just_p95_ms = percentile_ms(&mut just_times, 95);
     let just_max_ms = percentile_ms(&mut just_times, 100);
 
-    let reflow = loaded
+    let mut reflow = loaded
         .chapters
         .first()
         .map_or(Value::Null, |ch| measure_reflow(ch, &state));
@@ -306,6 +338,14 @@ fn run_load_and_paginate(epub_path: &str) -> Result<(Value, u64, u64), String> {
         0.0
     };
     let hwm = mem_end.map_or(0, |m| m.hwm_kb);
+    // After the memory is read: these text engines aren't the reader's.
+    let again = load(
+        fs::read(epub_path).map_err(|e| e.to_string())?,
+        Styling::Publisher,
+    )?;
+    if let Some(chapter) = again.chapters.first() {
+        reflow["narrow_384dp"] = measure_warm_reflow(chapter);
+    }
     let report = json!({
         "book": {
             "path": epub_path, "file_bytes": file_bytes, "spine_items": spine_len,

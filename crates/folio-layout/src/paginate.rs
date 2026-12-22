@@ -1,16 +1,25 @@
-//! Filling pages with blocks: vertical margins, page breaks, orphans and widows, headings kept
-//! with what follows them.
+//! Laying a chapter out block by block: paragraphs, pictures, rules and table rows, with orphans
+//! and widows avoided. How pages fill is in `filler.rs`.
 
-use folio_doc::{BlockContent, BlockRole, Chapter, Position, TextAlign};
+use folio_doc::{Block, BlockContent, BlockRole, Chapter, ImageWidth, Position, Side};
 
 use crate::Settings;
-use crate::justify::justify;
+use crate::breaker::break_lines;
+use crate::filler::{Beside, Filler};
 use crate::paragraph::{Fragment, Line, Measure, Paragraph, prepare};
+
+/// Space between a floated picture and the text beside it, in em.
+const GUTTER: f32 = 0.8;
+/// A floated picture takes at most this share of the column.
+const FLOAT_MOST: f32 = 0.6;
+/// Text needs at least this much room beside a picture, in em; else it goes below.
+const BESIDE_LEAST: f32 = 7.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemKind {
-    /// Lines `first..last` of the block's paragraph.
+    /// Lines `first..last` of a run of text.
     Text {
+        run: usize,
         first: usize,
         last: usize,
     },
@@ -41,12 +50,36 @@ pub struct Page {
     pub start: Position,
 }
 
+/// Text laid out at one width: a paragraph, the part of one beside a picture, or a table cell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRun {
+    pub block: usize,
+    /// Where the run starts in the block's text.
+    pub base: usize,
+    pub paragraph: Paragraph,
+    pub lines: Vec<Line>,
+}
+
+impl TextRun {
+    /// The place in the chapter of byte `at` of the run's paragraph.
+    pub fn position(&self, at: usize) -> Position {
+        Position {
+            block: self.block,
+            byte: self.base + self.paragraph.block_offset(at),
+        }
+    }
+
+    /// The byte of the run's paragraph showing byte `at` of the block's text.
+    pub fn offset(&self, at: usize) -> usize {
+        at.saturating_sub(self.base) + self.paragraph.prefix
+    }
+}
+
 /// A paginated chapter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     pub settings: Settings,
-    pub paragraphs: Vec<Option<Paragraph>>,
-    pub lines: Vec<Vec<Line>>,
+    pub runs: Vec<TextRun>,
     pub pages: Vec<Page>,
 }
 
@@ -58,76 +91,63 @@ impl Layout {
             .saturating_sub(1)
     }
 
-    /// What to draw for a text item, and the paragraph it comes from.
-    pub fn fragment(&self, item: &Item) -> Option<(&Paragraph, Fragment)> {
-        let ItemKind::Text { first, last } = item.kind else {
+    /// The run and lines a text item shows.
+    pub fn lines(&self, item: &Item) -> Option<(&TextRun, &[Line])> {
+        let ItemKind::Text { run, first, last } = item.kind else {
             return None;
         };
-        let paragraph = self.paragraphs.get(item.block)?.as_ref()?;
-        let lines = self.lines.get(item.block)?.get(first..last)?;
-        Some((paragraph, paragraph.fragment(lines)))
-    }
-}
-
-struct Filler {
-    height: f32,
-    pages: Vec<Page>,
-    current: Page,
-    /// Where each item on the current page starts, so a carried heading can start its page.
-    starts: Vec<Position>,
-    y: f32,
-    gap: f32,
-}
-
-impl Filler {
-    fn is_empty(&self) -> bool {
-        self.current.items.is_empty()
+        let run = self.runs.get(run)?;
+        Some((run, run.lines.get(first..last)?))
     }
 
-    fn room(&self) -> f32 {
-        self.height - self.y - if self.is_empty() { 0.0 } else { self.gap }
+    /// What to draw for a text item, and the run it comes from.
+    pub fn fragment(&self, item: &Item) -> Option<(&TextRun, Fragment)> {
+        let (run, lines) = self.lines(item)?;
+        Some((run, run.paragraph.fragment(lines)))
     }
 
-    /// Starts a new page, carrying a trailing heading along so it stays with its text.
-    fn break_page(&mut self, blocks_role: impl Fn(usize) -> BlockRole) {
-        let mut carried = Vec::new();
-        while self.current.items.len() > 1
-            && self
-                .current
-                .items
-                .last()
-                .is_some_and(|i| matches!(blocks_role(i.block), BlockRole::Heading(_)))
-        {
-            carried.extend(self.current.items.pop().zip(self.starts.pop()));
-        }
-        self.starts.clear();
-        let done = std::mem::take(&mut self.current);
-        if !done.items.is_empty() {
-            self.pages.push(done);
-        }
-        self.y = 0.0;
-        self.gap = 0.0;
-        for (mut item, start) in carried.into_iter().rev() {
-            if self.current.items.is_empty() {
-                self.current.start = start;
-            }
-            item.y = self.y;
-            self.y += item.height;
-            self.current.items.push(item);
-            self.starts.push(start);
-        }
+    /// The first position drawn at or below `y` points down page `page` (continuous scroll).
+    pub fn position_at(&self, page: usize, y: f32) -> Position {
+        let Some(page) = self.pages.get(page) else {
+            return Position::default();
+        };
+        let Some(item) = page
+            .items
+            .iter()
+            .find(|i| i.y + i.height > y)
+            .or(page.items.last())
+        else {
+            return page.start;
+        };
+        let Some((run, lines)) = self.lines(item) else {
+            return start_of(item.block);
+        };
+        let top = lines.first().map_or(0.0, |l| l.top);
+        lines
+            .iter()
+            .find(|l| item.y + l.bottom - top > y + 0.5)
+            .or(lines.last())
+            .map_or(start_of(item.block), |l| run.position(l.range.start))
     }
 
-    fn place(&mut self, start: Position, mut item: Item) {
-        if self.is_empty() {
-            self.current.start = start;
-        } else {
-            self.y += self.gap;
-        }
-        item.y = self.y;
-        self.y += item.height;
-        self.current.items.push(item);
-        self.starts.push(start);
+    /// How far down its page `pos` is drawn, in points from the top of the column.
+    pub fn y_of(&self, pos: Position) -> Option<f32> {
+        let page = self.pages.get(self.page_of(pos))?;
+        let item = page
+            .items
+            .iter()
+            .rfind(|i| match self.lines(i) {
+                Some((run, lines)) => lines
+                    .first()
+                    .is_some_and(|l| run.position(l.range.start) <= pos),
+                None => i.block <= pos.block,
+            })
+            .or(page.items.first())?;
+        let within = self.lines(item).and_then(|(run, lines)| {
+            let line = lines.iter().rfind(|l| run.position(l.range.start) <= pos)?;
+            Some(line.top - lines.first()?.top)
+        });
+        Some(item.y + within.unwrap_or(0.0))
     }
 }
 
@@ -138,173 +158,311 @@ pub fn paginate(
     measure: &mut dyn Measure,
     image_size: &dyn Fn(&str) -> Option<(f32, f32)>,
 ) -> Layout {
-    let width = settings.column_width();
-    let mut f = Filler {
-        height: settings.column_height(),
-        pages: Vec::new(),
-        current: Page::default(),
-        starts: Vec::new(),
-        y: 0.0,
-        gap: 0.0,
-    };
-    let mut paragraphs = Vec::with_capacity(chapter.blocks.len());
-    let mut all_lines = Vec::with_capacity(chapter.blocks.len());
-    let role = |i: usize| {
+    let is_heading = |i: usize| {
         chapter
             .blocks
             .get(i)
-            .map_or(BlockRole::Body, |b| b.style.role)
+            .is_some_and(|b| matches!(b.style.role, BlockRole::Heading(_)))
     };
-    let em = settings.font_size;
-
+    let mut p = Paginator {
+        settings,
+        width: settings.column_width(),
+        measure,
+        image_size,
+        runs: Vec::new(),
+        f: Filler::new(settings.column_height(), &is_heading),
+    };
     for (index, block) in chapter.blocks.iter().enumerate() {
-        let prev = index.checked_sub(1).and_then(|i| chapter.blocks.get(i));
-        let mut lines = Vec::new();
-        let mut paragraph = None;
-        if block.style.break_before && !f.is_empty() {
-            f.break_page(role);
+        if block.style.break_before && !p.f.is_empty() {
+            p.f.break_page();
         }
         match &block.content {
             BlockContent::Text { .. } => {
-                let Some((para, spacing)) = prepare(block, prev, settings) else {
-                    continue;
-                };
-                let inner = (width - para.inset_left - para.inset_right).max(width * 0.5);
-                lines = break_lines(&para, inner, measure);
-                f.gap = f.gap.max(spacing.top);
-                place_lines(&mut f, &para, &lines, index, inner, role);
-                f.gap = spacing.bottom;
-                paragraph = Some(para);
+                let prev = index.checked_sub(1).and_then(|i| chapter.blocks.get(i));
+                p.text(index, block, prev);
             }
-            BlockContent::Image { path, alt } => {
-                let (w, h) = image_size(path).unwrap_or((width, width * 0.6));
-                let scale = (width / w.max(1.0)).min(f.height / h.max(1.0)).min(1.0);
-                let (w, h) = (w * scale, h * scale);
-                f.gap = f.gap.max(block.style.margin_top_em * em);
-                if h > f.room() && !f.is_empty() {
-                    f.break_page(role);
-                }
+            BlockContent::Image {
+                path,
+                alt,
+                width,
+                float,
+            } => {
                 let kind = ItemKind::Image {
                     path: path.clone(),
                     alt: alt.clone(),
                 };
-                f.place(
-                    Position {
-                        block: index,
-                        byte: 0,
-                    },
-                    Item {
-                        block: index,
-                        kind,
-                        y: 0.0,
-                        height: h,
-                        x: (width - w) / 2.0,
-                        width: w,
-                    },
-                );
-                f.gap = block.style.margin_bottom_em * em;
+                let drawn = p.picture_size(path, *width, float.is_some());
+                match float {
+                    Some(side) => p.floated(index, kind, drawn, *side),
+                    None => p.centred(index, block, kind, drawn),
+                }
             }
             BlockContent::Rule => {
-                f.gap = f.gap.max(block.style.margin_top_em * em);
-                if em > f.room() && !f.is_empty() {
-                    f.break_page(role);
-                }
-                f.place(
-                    Position {
-                        block: index,
-                        byte: 0,
-                    },
-                    Item {
-                        block: index,
-                        kind: ItemKind::Rule,
-                        y: 0.0,
-                        height: em,
-                        x: width * 0.3,
-                        width: width * 0.4,
-                    },
-                );
-                f.gap = block.style.margin_bottom_em * em;
+                let size = (p.width * 0.4, settings.font_size);
+                p.centred(index, block, ItemKind::Rule, size);
             }
         }
-        paragraphs.push(paragraph);
-        all_lines.push(lines);
-    }
-    let last = std::mem::take(&mut f.current);
-    if !last.items.is_empty() || f.pages.is_empty() {
-        f.pages.push(last);
     }
     Layout {
         settings: *settings,
-        paragraphs,
-        lines: all_lines,
-        pages: f.pages,
+        runs: p.runs,
+        pages: p.f.into_pages(),
     }
 }
 
-/// The paragraph's lines at `width`: as measured, or justified total-fit (T7).
-fn break_lines(para: &Paragraph, width: f32, measure: &mut dyn Measure) -> Vec<Line> {
-    let lines = measure.lines(para, width);
-    if para.align == TextAlign::Justify {
-        justify(para, lines, width, measure)
-    } else {
-        lines
-    }
+pub(crate) struct Paginator<'a> {
+    pub settings: &'a Settings,
+    pub width: f32,
+    pub measure: &'a mut dyn Measure,
+    image_size: &'a dyn Fn(&str) -> Option<(f32, f32)>,
+    pub runs: Vec<TextRun>,
+    pub f: Filler<'a>,
 }
 
-fn place_lines(
-    f: &mut Filler,
-    para: &Paragraph,
-    lines: &[Line],
-    block: usize,
-    width: f32,
-    role: impl Fn(usize) -> BlockRole + Copy,
-) {
-    let mut first = 0;
-    while first < lines.len() {
-        let room = f.room();
-        let top = lines[first].top;
-        let fits = lines[first..]
+impl Paginator<'_> {
+    /// Breaks a paragraph into lines and keeps it, returning its index in the layout.
+    pub fn add_run(&mut self, block: usize, base: usize, p: Paragraph, width: f32) -> usize {
+        let lines = break_lines(&p, width, self.settings.language, self.measure);
+        self.runs.push(TextRun {
+            block,
+            base,
+            paragraph: p,
+            lines,
+        });
+        self.runs.len() - 1
+    }
+
+    fn text(&mut self, index: usize, block: &Block, prev: Option<&Block>) {
+        let Some((para, spacing)) = prepare(block, prev, self.settings) else {
+            return;
+        };
+        self.f.gap = self.f.gap.max(spacing.top);
+        if let Some(row) = &block.row {
+            self.f.clear();
+            self.row(index, &para, row);
+            self.f.gap = spacing.bottom.max(self.settings.font_size * 0.35);
+            return;
+        }
+        let keep = block.style.keep_together;
+        let left = self.beside_picture(index, para, keep);
+        if let Some((base, para)) = left {
+            let inner = (self.width - para.inset_left - para.inset_right).max(self.width * 0.5);
+            let x = para.inset_left;
+            if para.hang > 0.0 && base == 0 {
+                self.hanging(index, para, inner, keep);
+            } else {
+                let run = self.add_run(index, base, para, inner);
+                self.place_lines(run, x, inner, keep);
+            }
+        }
+        self.f.gap = spacing.bottom;
+    }
+
+    /// Sets as much of `para` as fits next to a floated picture. Returns what is left to set
+    /// below it, and where that starts in the block.
+    fn beside_picture(
+        &mut self,
+        index: usize,
+        para: Paragraph,
+        keep: bool,
+    ) -> Option<(usize, Paragraph)> {
+        let Some(beside) = self.f.beside else {
+            return Some((0, para));
+        };
+        let top = self.f.next_top();
+        let height = beside.until - top;
+        let inner = self.width - beside.taken - para.inset_left;
+        if height < para.line_height * 0.6 || inner < para.size * BESIDE_LEAST {
+            self.f.clear();
+            return Some((0, para));
+        }
+        let lines = break_lines(&para, inner, self.settings.language, self.measure);
+        let first = lines.first().map_or(0.0, |l| l.top);
+        // A line that starts beside the picture stays narrow to its end.
+        let narrow = lines
             .iter()
-            .take_while(|l| l.bottom - top <= room + 0.01)
+            .take_while(|l| l.top - first < height - 1.0)
             .count();
-        let remaining = lines.len() - first;
-        let mut n = fits.min(remaining);
-        if n < remaining {
-            // Widow: never leave a single line for the next page.
-            if remaining - n == 1 && n >= 2 {
-                n -= 1;
-            }
-            // Orphan: never leave a paragraph's first line alone at the bottom.
-            if first == 0 && n == 1 && remaining > 1 {
-                n = 0;
-            }
-            if n == 0 && f.is_empty() {
-                n = fits.max(1);
-            }
-        }
-        if n > 0 {
-            let last = first + n;
-            let height = lines[last - 1].bottom - lines[first].top;
-            let start = Position {
-                block,
-                byte: para.block_offset(lines[first].range.start),
+        let x = para.inset_left
+            + if beside.side == Side::Left {
+                beside.taken
+            } else {
+                0.0
             };
-            let kind = ItemKind::Text { first, last };
-            f.place(
-                start,
-                Item {
-                    block,
-                    kind,
-                    y: 0.0,
-                    height,
-                    x: para.inset_left,
-                    width,
-                },
-            );
-            first = last;
+        let rest = self.first_lines(index, para, lines, narrow);
+        self.place_lines(self.runs.len() - 1, x, inner, keep);
+        if rest.is_some() {
+            self.f.clear();
         }
-        if first < lines.len() {
-            f.break_page(role);
+        rest
+    }
+
+    /// Keeps the first `count` of a paragraph's `lines` as a run. Returns what is left of the
+    /// paragraph, and where that starts in the block.
+    fn first_lines(
+        &mut self,
+        block: usize,
+        mut para: Paragraph,
+        mut lines: Vec<Line>,
+        count: usize,
+    ) -> Option<(usize, Paragraph)> {
+        let rest = lines.get(count).map(|l| {
+            let at = l.range.start;
+            (para.block_offset(at), para.tail(at))
+        });
+        lines.truncate(count);
+        if let (Some(_), Some(last)) = (&rest, lines.last()) {
+            para.text.truncate(last.range.end);
+            let end = para.text.len();
+            para.spans.retain_mut(|s| {
+                s.range.end = s.range.end.min(end);
+                s.range.start < s.range.end
+            });
+        }
+        self.runs.push(TextRun {
+            block,
+            base: 0,
+            paragraph: para,
+            lines,
+        });
+        rest
+    }
+
+    /// A paragraph whose first line starts to the left of the others, as in verse and
+    /// bibliographies.
+    fn hanging(&mut self, index: usize, para: Paragraph, inner: f32, keep: bool) {
+        let (x, hang) = (para.inset_left, para.hang);
+        let wide = inner + hang;
+        let lines = break_lines(&para, wide, self.settings.language, self.measure);
+        // The first line never stands alone at the foot of a page.
+        self.f
+            .make_room(para.line_height * if lines.len() > 1 { 2.0 } else { 1.0 });
+        let rest = self.first_lines(index, para, lines, 1);
+        self.place_lines(self.runs.len() - 1, x - hang, wide, keep);
+        if let Some((base, rest)) = rest {
+            let run = self.add_run(index, base, rest, inner);
+            self.place_lines(run, x, inner, keep);
         }
     }
+
+    /// Splits a run's lines over pages. `keep` holds them on one page when they fit on one.
+    pub fn place_lines(&mut self, run: usize, x: f32, width: f32, keep: bool) {
+        let Some(text) = self.runs.get(run) else {
+            return;
+        };
+        // Tops and bottoms are all that is needed, and the runs can't stay borrowed.
+        let rows: Vec<(f32, f32)> = text.lines.iter().map(|l| (l.top, l.bottom)).collect();
+        let starts: Vec<Position> = text
+            .lines
+            .iter()
+            .map(|l| text.position(l.range.start))
+            .collect();
+        let block = text.block;
+        let height = |first: usize, last: usize| rows[last - 1].1 - rows[first].0;
+        if keep && !rows.is_empty() && height(0, rows.len()) <= self.f.height {
+            self.f.make_room(height(0, rows.len()));
+        }
+        let mut first = 0;
+        while first < rows.len() {
+            let room = self.f.room();
+            let fits = rows[first..]
+                .iter()
+                .take_while(|r| r.1 - rows[first].0 <= room + 0.01)
+                .count();
+            let remaining = rows.len() - first;
+            let mut n = fits.min(remaining);
+            if n < remaining {
+                // Widow: never leave a single line for the next page.
+                if remaining - n == 1 && n >= 2 {
+                    n -= 1;
+                }
+                // Orphan: never leave a paragraph's first line alone at the bottom.
+                if first == 0 && n == 1 && remaining > 1 {
+                    n = 0;
+                }
+                if n == 0 && self.f.is_empty() {
+                    n = fits.max(1);
+                }
+            }
+            if n > 0 {
+                let last = first + n;
+                let item = Item {
+                    block,
+                    kind: ItemKind::Text { run, first, last },
+                    y: 0.0,
+                    height: height(first, last),
+                    x,
+                    width,
+                };
+                self.f.place(starts[first], vec![item]);
+                first = last;
+            }
+            if first < rows.len() {
+                self.f.break_page();
+            }
+        }
+    }
+
+    /// A picture's drawn size: what the book asks for, or its own, shrunk to fit.
+    fn picture_size(&self, path: &str, asked: ImageWidth, floats: bool) -> (f32, f32) {
+        let (w, h) = (self.image_size)(path).unwrap_or((self.width, self.width * 0.6));
+        let (w, h) = (w.max(1.0), h.max(1.0));
+        let wanted = match asked {
+            ImageWidth::Natural => w,
+            ImageWidth::Em(em) => em * self.settings.font_size,
+            ImageWidth::Share(share) => share * self.width,
+        };
+        let most = if floats {
+            self.width * FLOAT_MOST
+        } else {
+            self.width
+        };
+        let tallest = self.settings.screen_height();
+        let scale = (wanted.clamp(1.0, most) / w).min(tallest / h);
+        (w * scale, h * scale)
+    }
+
+    fn centred(&mut self, index: usize, block: &Block, kind: ItemKind, (w, h): (f32, f32)) {
+        let em = self.settings.font_size;
+        self.f.clear();
+        self.f.gap = self.f.gap.max(block.style.margin_top_em * em);
+        self.f.make_room(h);
+        let item = Item {
+            block: index,
+            kind,
+            y: 0.0,
+            height: h,
+            x: (self.width - w) / 2.0,
+            width: w,
+        };
+        self.f.place(start_of(index), vec![item]);
+        self.f.gap = block.style.margin_bottom_em * em;
+    }
+
+    fn floated(&mut self, index: usize, kind: ItemKind, (w, h): (f32, f32), side: Side) {
+        self.f.clear();
+        self.f.make_room(h);
+        let item = Item {
+            block: index,
+            kind,
+            y: 0.0,
+            height: h,
+            x: match side {
+                Side::Left => 0.0,
+                Side::Right => self.width - w,
+            },
+            width: w,
+        };
+        let until = self.f.next_top() + h;
+        self.f.float(start_of(index), vec![item]);
+        self.f.beside = Some(Beside {
+            side,
+            until,
+            taken: w + self.settings.font_size * GUTTER,
+        });
+    }
+}
+
+pub(crate) fn start_of(block: usize) -> Position {
+    Position { block, byte: 0 }
 }

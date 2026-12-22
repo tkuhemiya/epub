@@ -29,3 +29,11 @@ fn the_activity_copies_content_uris() {
     // DoD L7: RuneActivity cannot read content://; FolioActivity copies then opens.
     assert!(MANIFEST.contains(r#"android:name="app.folio.FolioActivity""#));
 }
+
+#[test]
+fn the_only_permission_is_do_not_disturb() {
+    // DoD A2, A4, L9: nothing else, so nothing to send notifications or data with.
+    let asked: Vec<&str> = MANIFEST.split("<uses-permission").skip(1).collect();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("android.permission.ACCESS_NOTIFICATION_POLICY"));
+}

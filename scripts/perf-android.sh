@@ -13,7 +13,7 @@
 #   scripts/perf-android.sh cpu <secs> [out.json]  # Sample /proc/<pid>/stat & /task/*/stat over <secs>
 #   scripts/perf-android.sh gpu                    # Probe dumpsys gpu / SurfaceFlinger VRAM visibility
 #   scripts/perf-android.sh io-power               # Probe /proc/<pid>/io, procstats, batterystats
-#   scripts/perf-android.sh idle <secs>            # Reset gfxinfo, sleep <secs>, report drawn frames (DoD Q1)
+#   scripts/perf-android.sh idle <secs>            # Frames the reading surface drew in <secs> (DoD Q1)
 #   scripts/perf-android.sh crashes                # Dump app.folio / libhwui fatal crash entries
 set -euo pipefail
 
@@ -419,13 +419,18 @@ PY
     ;;
 
   idle)
+    # Counted from the reading surface itself. gfxinfo only sees the window around it: it reports
+    # one frame for a page turn that draws twenty.
     secs="${1:-30}"
-    adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
+    layer="$(adb shell dumpsys SurfaceFlinger --list | tr -d '\r' | grep 'SurfaceView.*app\.folio.*(BLAST)' | tail -1 || true)"
+    if [[ -z "$layer" ]]; then
+      echo '{"error": "no surface for app.folio: is it on screen?"}'
+      exit 1
+    fi
+    adb shell "dumpsys SurfaceFlinger --latency-clear '$layer'"
     sleep "$secs"
-    raw="$(adb shell dumpsys gfxinfo "$PKG" 2>/dev/null | tr -d '\r')"
-    total="$(printf '%s\n' "$raw" | awk -F: '/Total frames rendered:/{gsub(/[^0-9]/,"",$2); print $2; exit}')"
-    janky="$(printf '%s\n' "$raw" | awk -F: '/Janky frames:/{split($2,a," "); gsub(/[^0-9]/,"",a[1]); print a[1]; exit}')"
-    echo "{\"idle_seconds\": $secs, \"frames_drawn\": ${total:-0}, \"janky_frames\": ${janky:-0}}"
+    total="$(adb shell "dumpsys SurfaceFlinger --latency '$layer'" | tr -d '\r' | awk 'NF==3 && $2>0 {c++} END {print c+0}')"
+    echo "{\"idle_seconds\": $secs, \"frames_drawn\": $total}"
     ;;
 
   crashes)

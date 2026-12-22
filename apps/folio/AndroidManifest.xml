@@ -2,12 +2,15 @@
 <!-- No INTERNET permission: Folio is local-only (DoD L9). manifest_tests.rs enforces this. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.folio"
-    android:versionCode="1"
-    android:versionName="0.1.0">
+    android:versionCode="2"
+    android:versionName="0.2.0">
 
     <uses-sdk
         android:minSdkVersion="26"
         android:targetSdkVersion="35" />
+
+    <!-- DoD A2: turns Do Not Disturb on for a book, once the reader allows it in settings. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <application
         android:label="Folio"

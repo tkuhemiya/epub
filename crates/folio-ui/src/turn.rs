@@ -3,20 +3,54 @@
 
 use rune::{Effect, Spring, SpringPair, Transition, Vec2};
 
+use folio_core::Controls;
+use folio_layout::Geometry;
+
 use crate::Turn;
 
 /// A swipe shorter than this, in points, is a tap.
 pub const SWIPE_MIN: f32 = 40.0;
 
-/// How far a page travels while it fades, in points. Short: the eye reads a hint of direction,
-/// not a slide across the screen. OLED black (Dark, Night) uses 0: a fade with no slide, so
-/// the panel doesn't smear (DoD V2).
+/// The share of the page's height, at the foot of it, that never turns it: where a finger goes to
+/// bring up the phone's own bar or leave for the home screen.
+const FOOT: f32 = 0.12;
+
+/// Where the foot of the page begins. It holds the progress line whatever the page's height.
+pub fn foot(g: &Geometry) -> f32 {
+    g.height - (g.height * FOOT).max(g.inset_bottom)
+}
+
+/// The turn a tap asks for (I1). Only the sides turn; the middle and the foot of the page, an
+/// upside-down T, don't.
+#[must_use]
+pub fn tapped(x: f32, y: f32, g: &Geometry, controls: &Controls) -> Option<Turn> {
+    let side = g.width * controls.side_share;
+    let (left, right) = (x < side, x > g.width - side);
+    if y >= foot(g) || !(left || right) {
+        return None;
+    }
+    // Mirrored for the left hand: back is on the right.
+    Some(if left == controls.mirrored {
+        Turn::Forward
+    } else {
+        Turn::Back
+    })
+}
+
+/// Whether a swipe that began at this height is the page's: from the very top or the foot it is
+/// meant for the phone's own bars (I3).
+#[must_use]
+pub fn swipeable(y: f32, g: &Geometry) -> bool {
+    y > g.inset_top && y < foot(g)
+}
+
+/// How far a page travels as it arrives, in points. Short: the eye reads a hint of direction,
+/// not a slide across the screen. OLED black (Dark, Night) uses 0, so the panel doesn't smear
+/// (DoD V2).
 const SHIFT: f32 = 18.0;
 
-/// Under 150 ms all told (N2). The leaving page is gone before the new one shows, so the two
-/// never read on top of each other.
+/// Under 150 ms all told (N2).
 const ARRIVE: Spring = Spring::new(0.14, 0.0);
-const LEAVE: Spring = Spring::new(0.09, 0.0);
 
 /// The last page turn: which way, and along which axis it was asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,14 +82,13 @@ pub fn swipe(dx: f32, dy: f32) -> Option<PageMove> {
     Some(PageMove { turn, vertical })
 }
 
-/// Where the page a move brings in starts from, or where the page it removes goes to.
-fn shift(m: PageMove, toward_reader: bool, distance: f32) -> Vec2 {
-    let ahead = if m.turn == Turn::Forward {
+/// Where the page a move brings in starts from.
+fn ahead(m: PageMove, distance: f32) -> Vec2 {
+    let d = if m.turn == Turn::Forward {
         distance
     } else {
         -distance
     };
-    let d = if toward_reader { ahead } else { -ahead };
     if m.vertical {
         Vec2::new(0.0, d)
     } else {
@@ -67,44 +100,26 @@ fn distance(oled: bool) -> f32 {
     if oled { 0.0 } else { SHIFT }
 }
 
-/// The new page: comes in from ahead of the turn, hidden for the first part so the old page has
-/// left first. `oled` drops the slide so Dark/Night only fade (DoD V2).
+/// The new page: slides in a little from ahead of the turn, solid from its first frame, which is
+/// the answer to the touch (Q2). A fade would leave that frame hard to read, and has the phone
+/// draw the page twice. On OLED black (`oled`) it is simply there (DoD V2).
 #[must_use]
 pub fn arrive(m: PageMove, oled: bool) -> Transition {
     let insertion = Effect {
-        offset: shift(m, true, distance(oled)),
-        opacity: 0.0,
-        opacity_window: (0.4, 1.0),
+        offset: ahead(m, distance(oled)),
         ..Effect::IDENTITY
     };
     Transition {
         insertion,
         removal: insertion,
         pop_layout: true,
-        springs: SpringPair::new(ARRIVE, LEAVE),
-    }
-}
-
-/// The old page: goes the other way and is gone by halfway.
-#[must_use]
-pub fn leave(m: PageMove, oled: bool) -> Transition {
-    let removal = Effect {
-        offset: shift(m, false, distance(oled)),
-        opacity: 0.0,
-        opacity_window: (0.5, 1.0),
-        ..Effect::IDENTITY
-    };
-    Transition {
-        insertion: removal,
-        removal,
-        pop_layout: true,
-        springs: SpringPair::new(ARRIVE, LEAVE),
+        springs: SpringPair::new(ARRIVE, ARRIVE),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PageMove, arrive, leave, swipe};
+    use super::{PageMove, arrive, swipe};
     use crate::Turn;
     use rune::Vec2;
 
@@ -120,11 +135,10 @@ mod tests {
     }
 
     #[test]
-    fn oled_turns_fade_without_a_slide() {
-        // DoD V2, N2: Dark/Night keep an opacity-only crossfade so OLED black doesn't smear.
+    fn oled_turns_are_instant() {
+        // DoD V2, N2: nothing moves in Dark and Night, so OLED black doesn't smear.
         let m = PageMove::default();
         assert_eq!(arrive(m, true).insertion.offset, Vec2::new(0.0, 0.0));
-        assert_eq!(leave(m, true).removal.offset, Vec2::new(0.0, 0.0));
         let light = arrive(m, false).insertion.offset;
         assert!(
             light.x.abs() > 1.0,

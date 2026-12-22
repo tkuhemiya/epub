@@ -1,6 +1,6 @@
 # Performance Benchmarking & Baseline
 
-Date: 2026-12-21  
+Date: 2026-12-21; touch latency (Q2) added 2026-12-22. The tables below it predate the 2026-12-22 build unless they say otherwise.  
 Overarching target: **120 FPS** (`8.33 ms` frame budget), zero idle redraws (DoD Q1), touch-to-page `p95 <= 50 ms` (Q2), cold start `<= 2 s` and book open `<= 1 s` (Q3), `<= 5%/h` battery (Q4), zero crashes in sustained reading (Q5).
 
 Machine-readable budgets live in [perf-budgets.json](perf-budgets.json). Baseline JSON outputs live in `docs/perf-baseline/`.
@@ -51,11 +51,10 @@ Because Rune renders onto a `SurfaceView` (`SurfaceView - app.folio/app.folio.Fo
 | Platform | Specs | Key constraint |
 |---|---|---|
 | **Host** | Intel Core i5-3470 (4 cores, 3.20 GHz), 7.1 GiB RAM, headless Linux | No physical compositor; wall-clock fps in `--trace` reflects offscreen software/driver path, while `frame cpu` reflects actual UI/layout/encode CPU time. |
-| **Android device** | Samsung Galaxy A12 (`SM-A125F`), Android 12 (SDK 31), Linux 4.19.188, 8 cores, 3.84 GB RAM, `720x1600` (`300 dpi`, `1.875x`), PowerVR Rogue GE8320 (OpenGL ES 3.2) | **Panel is capped at 60.0 Hz (`16.667 ms` vsync, no 120 Hz mode).** Final DoD 120 Hz acceptance requires the Galaxy S24 FE (`1080x2340`, 60–120 Hz). |
+| **Android device** | Samsung Galaxy A12 (`SM-A125F`), Android 12 (SDK 31), Linux 4.19.188, 8 cores, 3.84 GB RAM, `720x1600` (`300 dpi`, `1.875x`), PowerVR Rogue GE8320 (OpenGL ES 3.2) | **Panel is capped at 60.0 Hz (`16.667 ms` vsync, no 120 Hz mode).** Release checks run on this phone (owner's decision, 2026-12-22). |
 
 Feature & counter caveats:
-- **Continuous scroll & pinch-zoom** are not yet implemented for book pages (Folio paginates with swipe/tap turns and scrolls the Home library list).
-- **SVG diagram rendering:** `folio-library/src/images.rs` (`image_size`) only parses PNG/GIF/JPEG headers and returns `None` for SVG, even though Rune compiles with `svg` + `svg-raster` enabled. The 12 SVGs in `stress-heavy.epub` are parsed as manifest items/refs but not rasterized yet.
+- **Partial redraw is off on Android** (`WholeFrames` in `apps/folio/src/lib.rs`). On the A12's PowerVR GE8320, Rune's partial frames left old rows on screen after a scroll. Every frame that changes is now drawn whole; frames that wouldn't change are still skipped.
 - **Non-root Android counters:** `/proc/<pid>/io` returns `Permission denied`; `dumpsys gpu` reports an empty GPU memory map (`GL mtrack` / `EGL mtrack` in `dumpsys meminfo` are available); `simpleperf stat` fails with `Permission denied` on non-debuggable/non-profileable release builds; live `batterystats` discharge mAh reads `0 mAh` while USB-connected.
 
 ---
@@ -69,10 +68,14 @@ Feature & counter caveats:
 | `stress-heavy.epub` | 16.3 MB | 25 | 2,642 | 206,397 | 17.82 ms | 127.62 ms | 238.01 ms | 3,432.3 / 141.0 / 145.7 ms (1,346 p) | 4,023.1 / 166.2 / 190.0 ms (1,332 p) | 69.5 MB | **0 KB** |
 
 Reflow latency on `stress-heavy.epub` chapter 0 (~57–63 pages):
-- `theme_dark` (DoD V4 bumps size & weight): **133.45 ms** (cold shaping at new size/weight)
+- `theme_dark`: **133.45 ms** (cold shaping at new size/weight; since 2026-12-22 a theme changes only colours, so nothing is laid out again)
 - `rotate_landscape` (`892x412`): **132.06 ms**
 - `face_source_serif`: **143.26 ms**
 - **`narrow_384dp` (warm shaping cache): `3.93 ms` (34x faster!)**
+
+`narrow_384dp` is measured in a window's own text engine since 2026-12-22, five times, and the median kept. The engine for measuring outside a window drops text every 64 calls, so the old figure depended on how many calls came before it: 2 to 30 ms on `main` for the same code.
+
+`peak_hwm` of the small book is mostly the program itself (code, fonts), not the reader's data (about 4 MB). The same binary reads up to 3 MB apart depending on how the file sits in the page cache. Compare builds made and run the same way, and expect half a megabyte of noise.
 
 `load_read_bytes` from `/proc/self/io`: `16,556,032 B` (`stress-heavy`), `24,489,984 B` (`pg-pride-and-prejudice`), `2,433,024 B` (`pg-alice`). `write_bytes` reports `0` because temp-file writes stay in the Linux page cache without forced writeback.
 
@@ -118,6 +121,37 @@ Key takeaways:
 
 *(First row predated adding `p50/p95/p99` and `pipeline_*` fields to `scripts/perf-android.sh`.)*
 
+### Touch to new page (DoD Q2) — **not met on the A12**
+
+`scripts/touch-latency.py` on a `touch-trace` build, 2026-12-22, `stress-heavy.epub`. From the lift's own timestamp to the display showing the new page; the panel's scan before Android sees the finger is not included.
+
+| Build | Taps p50 / p95 / max | Swipes p50 / p95 | All, p95 |
+|---|---:|---:|---:|
+| Before | 81.1 / 114.1 / 230.6 ms | 64.6 / 65.2 ms | 114.1 ms |
+| Place and log written on their own thread, no frames for touches that change nothing | 79.1 / 81.4 / 97.3 ms | 47.4 / 63.8 ms | 81.4 ms |
+| New page solid from its first frame | **63.7 / 65.2 / 65.5 ms** | **46.9 / 63.5 ms** | **65.2 ms** |
+
+The target is 50 ms, so this misses by one refresh of a 60 Hz screen. A turn costs 3 ms to reach the app, up to 17 ms waiting for the next refresh, 15–19 ms of CPU, then the GPU and the compositor. Showing it one refresh sooner needs CPU and GPU together under about 17 ms. The next thing to try is building the neighbouring pages before the touch.
+
+Four of 15 swipes had no display time from the driver and are left out of the figures.
+
+With the page number and the blurred menu added (same day): taps 63.9 / 64.7 / 114.1 ms, swipes 47.6 / 64.2 ms, all p95 **64.7 ms**. Nothing lost, still one refresh short.
+
+### Still page (DoD Q1)
+
+A turn draws about 20 frames, the page number's fade draws the rest up to 2.5 s later, and then the page is still: **0 frames in 40 s**. This is counted on the reading surface. Earlier figures here came from `gfxinfo`, which sees only the window around that surface (1 frame for a turn that drew 21), so `perf-android.sh idle` now asks SurfaceFlinger.
+
+### Menu over a blurred page
+
+Three openings and closings of the menu on the A12, 2026-12-22, intervals between frames:
+
+| Build | Mean | p50 | p95 | Max |
+|---|---:|---:|---:|---:|
+| No blur, tinted pane over the page | 19.6 ms | 16.7 ms | 33.3 ms | 34 ms |
+| Blur growing over 0.16 s, tinted pane | 34.2 ms | 33.3 ms | 83.3 ms | 117 ms |
+| Blur at once, tinted pane | 29.0 ms | 33.3 ms | 33.6 ms | 50 ms |
+| **Blur at once, the page itself fainter (no pane)** | **18.4 ms** | **16.7 ms** | 33.4 ms | 34 ms |
+
 ### CPU breakdown (`/proc/<pid>/stat`, 8-core device)
 - Idle (10 s) & Background (5 s): **`0.00 s` (`0.0%` of 1 core)**.
 - `pg-pride-and-prejudice` rapid turns (20 s): `6.23 s` (`31.15%` of 1 core); main thread `3.78 s`, `RenderThread` `0.03 s`; ~`2.2 s` in transient worker threads (image decoding).
@@ -145,21 +179,20 @@ Key takeaways:
 
 ## Top bottlenecks & prioritized next optimizations
 
-1. **Menu `backdrop_blur(6.0)` scrim (`crates/folio-ui/src/reader.rs`):** 37.0% dropped frames / `62.87 ms` p95 pipeline latency on PowerVR GE8320, and 6.8x slower headless wall time. Replace with a translucent scrim (or lower-cost blur / cached snapshot) to stay well under `8.33 ms` on mobile GPUs.
+1. **Menu blur: fixed.** `backdrop_blur(6.0)` over the page dropped 37.0% of frames on the PowerVR GE8320 (and that driver never made the copy it needs). The page's own layer now blurs once and is reused, with no pane over it: see "Menu over a blurred page".
 2. **Cold text shaping & synchronous full-chapter pagination on main thread (`crates/folio-ui/src/book.rs`):** `133–620 ms` cold (vs `3.93 ms` warm). Paginate only the visible page window synchronously or move full-chapter pagination off the UI thread (DoD Q3), and pre-warm the active face.
 3. **First-turn animation spike (`156.7 ms` in Rune headless trace):** Investigate shader/pipeline warmup or transition initialization so the very first turn matches subsequent turns (`~1.0–4.4 ms`).
 4. **GL texture/atlas retention on close (`~45 MB` on Home):** Add a memory-pressure/on-close eviction hook once Rune exposes one.
 5. **Android UI & SVG findings observed during testing:**
    - Error banner `"That file could not be read."` renders overlapping body text at the bottom of the reader when an unreadable intent arrives while a book is open.
    - Menu bottom buttons (`Library`, `Reading activity`) sat clipped to ~69 px height just above the 3-button nav bar while transitioning into non-immersive insets.
-   - `folio-library/src/images.rs` returns `None` for `.svg` sizes, so SVG diagrams do not render yet despite Rune supporting `svg-raster`.
    - Adding `<profileable android:shell="true" />` (separate review) would unlock `simpleperf` CPU flamegraphs on non-root release APKs.
 
 ---
 
 ## Automated scenario suite & CI/CD
 
-- **Scenario registry:** `perf/scenarios.json` defines 13 scenarios: 8 enforced in CI (`small_doc_load_paginate`, `large_doc_load_paginate`, `complex_stress_doc`, plus 5 Rune headless 120 FPS scenes including scripted rapid page turns), 2 dedicated-Android-runner scenarios (`device_startup_idle_turns_mem`, `extended_soak_4h`), and 3 explicitly blocked on unimplemented features (`continuous_scroll_reading`, `rapid_zoom_and_pan`, `content_editing_highlights`).
+- **Scenario registry:** `perf/scenarios.json` defines 13 scenarios: 8 enforced in CI (`small_doc_load_paginate`, `large_doc_load_paginate`, `complex_stress_doc`, plus 5 Rune headless 120 FPS scenes including scripted rapid page turns), 2 dedicated-Android-runner scenarios (`device_startup_idle_turns_mem`, `extended_soak_4h`), and 3 marked blocked in the registry from before scrolling and highlights existed (`continuous_scroll_reading`, `rapid_zoom_and_pan`, `content_editing_highlights`).
 - **Deterministic fixtures:** `scripts/generate-stress-epub.py --profile small|large|stress` builds all three tiers offline with fixed seeds.
 - **Runner:** `scripts/perf-suite.py` executes warm-up + repeated runs (`--warmup 1 --runs 3`), computes median / min–max / CV%, enforces **both** absolute budgets and relative-to-baseline regression tolerances (`+20%` timing with `2 ms` floor, `+10%` memory with `1 MB` floor), writes JSON + Markdown reports, and appends JSONL history.
 - **CI workflow:** `.github/workflows/perf.yml` runs on relevant PRs and pushes to `main`, posts the Markdown summary to `$GITHUB_STEP_SUMMARY`, retains artifacts for 90 days, fails the build on any violation or regression, and includes a disabled `android-device-template` job for a future self-hosted S24 FE runner.

@@ -6,13 +6,15 @@ use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use folio_core::{Face, History, PageRead, ThemeMode, Typography, local_day};
+use folio_core::Look;
 use folio_doc::{Position, Styling};
-use folio_epub::Epub;
-use folio_library::{BookMeta, Library, LoggedPage, SavedSpot, load_chapter, sha256_hex};
-use folio_ui::{Book, ChapterLoader, LibraryBook, Resources, Shelf, Spot, State};
+use folio_epub::{Epub, TocEntry};
+use folio_layout::English;
+use folio_library::{BookMeta, Library, Standing, load_chapter, sha256_hex};
+use folio_ui::{About, Book, ChapterLoader, Heading, Resources, Shelf, Spot, State};
+
+use crate::shelf::{LibraryShelf, now_secs};
 
 /// Copied from a `content://` URI by `FolioActivity` (DoD L7).
 const INCOMING: &str = "incoming.epub";
@@ -27,133 +29,6 @@ const APP_ID: &str = "dev.folio.reader";
 /// The library in the app's data directory.
 pub fn library() -> Option<Library> {
     rune::dirs::AppDirs::new(APP_ID).map(|d| Library::new(d.data().join("library")))
-}
-
-/// Saves positions into the library on every page turn, and logs each page read (DoD R1).
-#[derive(Debug)]
-pub struct LibraryShelf {
-    pub library: Library,
-    /// The book on screen and when its current page appeared (unix seconds).
-    shown: RefCell<Option<(String, i64)>>,
-}
-
-impl LibraryShelf {
-    pub fn new(library: Library) -> Self {
-        Self {
-            library,
-            shown: RefCell::new(None),
-        }
-    }
-}
-
-fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
-}
-
-/// The phone's offset from UTC at `secs`, daylight saving included.
-fn offset_at(secs: i64) -> i32 {
-    rune::LocalTime::at(secs.saturating_mul(1000)).offset
-}
-
-impl Shelf for LibraryShelf {
-    fn book_opened(&self, book: &str) {
-        *self.shown.borrow_mut() = Some((book.to_owned(), now_secs()));
-        crate::chrome::frame(true, crate::chrome::now_ms());
-    }
-
-    fn page_read(&self, book: &str, title: &str, words: u32) {
-        crate::chrome::page_turn(crate::chrome::now_ms());
-        let now = now_secs();
-        let shown = self.shown.replace(Some((book.to_owned(), now)));
-        // Time is only known from when this book's page appeared.
-        let Some((on_screen, since)) = shown.filter(|(b, _)| b == book) else {
-            return;
-        };
-        let page = LoggedPage {
-            at: since,
-            offset: offset_at(since),
-            dwell_secs: u32::try_from((now - since).max(0)).unwrap_or(u32::MAX),
-            words,
-            book: on_screen,
-            title: title.to_owned(),
-        };
-        // A page that fails to log is lost from the chart; reading goes on.
-        let _logged = self.library.log_page(&page);
-    }
-
-    fn history(&self) -> Option<History> {
-        let reads: Vec<PageRead> = self
-            .library
-            .reading_log()
-            .into_iter()
-            .map(|p| PageRead {
-                at: p.at,
-                offset: p.offset,
-                dwell_secs: p.dwell_secs,
-                words: p.words,
-                book: p.book,
-                title: p.title,
-            })
-            .collect();
-        let now = now_secs();
-        Some(History::new(&reads, local_day(now, offset_at(now))))
-    }
-
-    fn save_spot(&self, book: &str, spot: Spot) {
-        let saved = SavedSpot {
-            chapter: spot.chapter,
-            block: spot.pos.block,
-            byte: spot.pos.byte,
-        };
-        // A failed save keeps the previous position; nothing useful to show mid-page.
-        let _kept_previous = self.library.save_spot(book, saved);
-    }
-
-    fn save_prefs(&self, theme: ThemeMode, typography: Typography) {
-        // A failed write keeps the last saved theme; the current session already has the pick.
-        let _kept_previous = self.library.save_prefs(theme.id(), typography.face.id());
-    }
-
-    fn prefs(&self) -> Option<(ThemeMode, Typography)> {
-        let (theme, face) = self.library.prefs()?;
-        let theme = ThemeMode::from_id(&theme)?;
-        let face = Face::from_id(&face)?;
-        Some((
-            theme,
-            Typography {
-                face,
-                ..Typography::default()
-            },
-        ))
-    }
-
-    fn library_books(&self) -> Vec<LibraryBook> {
-        self.library
-            .entries()
-            .into_iter()
-            .map(|m| LibraryBook {
-                id: m.id,
-                title: m.title,
-                author: m.author,
-                percent: m.percent,
-            })
-            .collect()
-    }
-
-    fn load_book(&self, id: &str) -> Option<Book> {
-        let file = File::open(self.library.book_path(id)).ok()?;
-        let container = Epub::open(BufReader::new(file)).ok()?;
-        let (book, author) = build_from_epub(Some(&self.library), id.to_owned(), container);
-        record_open(&self.library, &book, &author);
-        self.book_opened(&book.id);
-        Some(book)
-    }
-
-    fn save_progress(&self, book: &str, percent: u8) {
-        let _saved = self.library.save_percent(book, percent);
-    }
 }
 
 /// Opens a book from a local path. `library` is None for scenes and snapshots, which must not
@@ -175,63 +50,96 @@ pub fn open_path(s: &mut State, library: Option<&Library>, path: &Path) -> Resul
 /// # Errors
 /// When the bytes aren't a readable EPUB, or the library copy can't be written.
 pub fn open_bytes(s: &mut State, library: Option<&Library>, bytes: Vec<u8>) -> Result<(), String> {
-    let (book, author) = build_book(library, bytes)?;
-    if let Some(shelf) = &s.shelf {
-        shelf.book_opened(&book.id);
-    }
-    if let Some(lib) = library {
-        record_open(lib, &book, &author);
-    }
-    s.book = Some(book);
-    s.menu = false;
-    s.activity = None;
-    s.opened = None;
-    s.open_error = None;
-    Ok(())
-}
-
-fn build_book(library: Option<&Library>, bytes: Vec<u8>) -> Result<(Book, String), String> {
+    let shelf = library.map(|l| LibraryShelf::new(l.clone()));
     let id = match library {
         Some(lib) => lib.add(&bytes).map_err(|_| UNREADABLE.to_owned())?,
         None => sha256_hex(&bytes),
     };
     let container = Epub::open(Cursor::new(bytes)).map_err(|_| NOT_EPUB.to_owned())?;
-    Ok(build_from_epub(library, id, container))
+    let book = build(shelf.as_ref(), id, container);
+    if let Some(shelf) = &s.shelf {
+        shelf.book_opened(&book.id);
+    }
+    if let Some(lib) = library {
+        record_open(lib, &book);
+    }
+    s.show_book(book);
+    Ok(())
 }
 
-fn build_from_epub<R: Read + Seek + 'static>(
-    library: Option<&Library>,
+pub fn is_epub(bytes: &[u8]) -> bool {
+    Epub::open(Cursor::new(bytes)).is_ok()
+}
+
+/// Opens a book the library already has, reading only what it needs.
+pub fn load_from_library(shelf: &LibraryShelf, id: &str) -> Option<Book> {
+    let file = File::open(shelf.library().book_path(id)).ok()?;
+    let container = Epub::open(BufReader::new(file)).ok()?;
+    Some(build(Some(shelf), id.to_owned(), container))
+}
+
+/// The contents, each entry on the chapter it leads into.
+fn contents(toc: Vec<TocEntry>, paths: &[String]) -> Vec<Heading> {
+    toc.into_iter()
+        .filter_map(|entry| {
+            Some(Heading {
+                chapter: paths.iter().position(|p| *p == entry.path)?,
+                title: entry.title,
+                depth: entry.depth,
+                fragment: entry.fragment,
+            })
+        })
+        .collect()
+}
+
+fn build<R: Read + Seek + 'static>(
+    shelf: Option<&LibraryShelf>,
     id: String,
     mut container: Epub<R>,
-) -> (Book, String) {
-    let pkg = container.package();
-    let title = pkg
-        .metadata
-        .title
-        .clone()
-        .unwrap_or_else(|| "Untitled".to_owned());
-    let author = pkg.metadata.creators.join(", ");
+) -> Book {
+    let toc = container.toc();
     let sizes = container.spine_sizes();
-    let count = sizes.len();
+    let package = container.package();
+    let metadata = &package.metadata;
+    let title = metadata.title.clone();
+    let paths: Vec<String> = (0..package.spine_len())
+        .map(|i| package.spine_item(i).map(|i| i.path.clone()))
+        .map(Option::unwrap_or_default)
+        .collect();
+    let look: Option<Look> = shelf.and_then(|s| s.look(&id));
+    // The saved place counts blocks as this styling parses them.
+    let default = || shelf.and_then(Shelf::settings).map(|s| s.look);
+    let formatting = look.or_else(default).unwrap_or_default().formatting;
+    let about = About {
+        author: metadata.creators.join(", "),
+        language: English::from_tag(metadata.language.as_deref()),
+        fiction: metadata.is_fiction(),
+        contents: contents(toc, &paths),
+        paths,
+        look,
+        highlights: shelf.map(|s| s.highlights(&id)).unwrap_or_default(),
+    };
+    let last = sizes.len().saturating_sub(1);
     let container = Rc::new(RefCell::new(container));
     let css_cache = Rc::new(RefCell::new(HashMap::new()));
     let ch_container = Rc::clone(&container);
-    let loader = ChapterLoader(Rc::new(move |idx: usize| {
+    let loader = ChapterLoader(Rc::new(move |idx: usize, styling: Styling| {
         let mut epub = ch_container.borrow_mut();
         let mut css = css_cache.borrow_mut();
-        let (chapter, imgs, _) = load_chapter(&mut epub, idx, Styling::Publisher, &mut css);
+        let (chapter, imgs, _) = load_chapter(&mut epub, idx, styling, &mut css);
         let mapped = imgs
             .into_iter()
             .map(|(path, (w, h))| (path, (pixels(w), pixels(h))))
             .collect();
         Some((chapter, mapped))
     }));
-    let mut book = Book::new_lazy(id, title, sizes, loader);
+    let title = title.unwrap_or_else(|| "Untitled".to_owned());
+    let mut book = Book::new_lazy(id, title, sizes, loader).styled(formatting);
+    book.about = about;
     book.resources = Some(Resources(Rc::new(move |path: &str| {
         container.borrow_mut().resource(path).ok()
     })));
-    if let Some(saved) = library.and_then(|l| l.spot(&book.id)) {
-        let last = count.saturating_sub(1);
+    if let Some(saved) = shelf.and_then(|s| s.library().spot(&book.id)) {
         book.at = Spot {
             chapter: saved.chapter.min(last),
             pos: Position {
@@ -240,16 +148,17 @@ fn build_from_epub<R: Read + Seek + 'static>(
             },
         };
     }
-    (book, author)
+    book
 }
 
-fn record_open(lib: &Library, book: &Book, author: &str) {
-    let _meta = lib.save_meta(&BookMeta {
+pub fn record_open(lib: &Library, book: &Book) {
+    let _meta = lib.record_open(BookMeta {
         id: book.id.clone(),
         title: book.title.clone(),
-        author: author.to_owned(),
+        author: book.about.author.clone(),
         opened_at: now_secs(),
         percent: book.progress_percent(),
+        standing: Standing::default(),
     });
     // Not reopening it next time is the only cost of a failed write.
     let _remembered = lib.set_last(&book.id);

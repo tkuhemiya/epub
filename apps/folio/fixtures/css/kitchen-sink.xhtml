@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<head><title>Kitchen Sink</title><link rel="stylesheet" href="book.css"/><style>
+@import url("nothing.css"); @page { margin: 2cm } @charset "x";
+@font-face { font-family: "Fixture"; src: url("fixture-font.ttf") }
+@media print { p { display: none } } @supports (display: grid) { p { display: grid } }
+:root { --main: #333 } html { font-size: 62.5% } body { font-size: 1.6rem; margin: 5%; line-height: 1.6; color: #222; background: #fff url(x.png) }
+h1, h2 { font-family: "Fixture", sans-serif; letter-spacing: 0.1em; border-bottom: 1px solid #999; text-shadow: 0 1px 1px red }
+p { text-indent: 1.5em; margin: 0; text-align: justify; hyphens: auto; -webkit-hyphens: auto; orphans: 2; widows: 2; font-size: 1em !important }
+p.first { text-indent: 0 } p.first::first-letter { float: left; font-size: 3em; line-height: 0.8 }
+blockquote { margin: 1em 2em; font-style: italic; border-left: 3px solid; padding-left: 1em } blockquote p { text-indent: 0 }
+.sc { font-variant: small-caps } figure { float: right; width: 40%; margin: 0 0 1em 1em } figure img { width: 100% }
+.flex { display: flex; gap: 1em; transform: rotate(2deg); animation: spin 1s } .broken { margin: ; color } }
+table { border-collapse: collapse; width: 100% } td, th { border: 1px solid; padding: 0.3em } hr { border: none; height: 1px }
+</style></head>
+<body>
+<h2>Kitchen Sink</h2>
+<p class="first"><span class="sc">Everything a publisher</span> might use, on one page. Most of it is ignored, and what is left has to read well.</p>
+<p>It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets.<a epub:type="noteref" href="#fn1">1</a></p>
+<blockquote><p>A quotation, set in, with a <strong>strong</strong> word and a <a href="text.xhtml">link</a>.</p></blockquote>
+<div class="flex"><p>A box that was to be flexible</p><p>is two paragraphs here.</p></div>
+<p class="broken">A rule with a mistake in it loses the mistake, not the rest.</p>
+<ul><li>A list</li><li>of two</li></ul>
+<table><tr><th>One</th><th>Two</th></tr><tr><td>Three</td><td>Four</td></tr></table>
+<hr/><p>After the rule, x<sup>2</sup> and H<sub>2</sub>O and <code>code()</code> and <del>struck</del> <ins>added</ins>.</p>
+<aside epub:type="footnote" id="fn1"><p>The first line of <cite>Paul Clifford</cite>, 1830.</p></aside>
+</body></html>
