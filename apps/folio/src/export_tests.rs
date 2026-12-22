@@ -141,10 +141,12 @@ fn the_log_exports_as_json() {
 fn a_backup_brings_everything_back() {
     let (old, new) = (Temp::new("backup-old"), Temp::new("backup-new"));
     let mut s = open_fixture(&old);
-    let shelf = old.shelf();
     let id = s.book.as_ref().unwrap().id.clone();
     s.set_theme(ThemeMode::Night);
     s.adjust(|p| p.controls.mirrored = true);
+    // Closing finishes its saves; another shelf wouldn't wait for them.
+    drop(s);
+    let shelf = old.shelf();
     shelf.save_highlights(&id, &[highlight(0, 4, "Kept")]);
     shelf.save_collections(&id, &["Gothic".to_owned()]);
     let spot = Spot {
@@ -242,6 +244,7 @@ fn an_imported_font_is_there_after_a_relaunch() {
     s.import(Import::Font, "mine.ttf", &mut font.as_slice());
     assert_eq!(s.open_error.as_deref(), Some("Reading in Folio Fixture."));
     s.use_for_all();
+    drop(s);
     let mut again = State {
         shelf: Some(temp.shelf()),
         ..State::default()

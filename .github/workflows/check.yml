@@ -1,0 +1,41 @@
+# `cargo xtask ci`, the same check the pre-commit hook runs, on a machine that isn't the author's:
+# a slower disk and fewer cores find tests that only pass on one laptop before a release does.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries Rune loads
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon0 libwayland-client0 libvulkan1 mesa-vulkan-drivers libfontconfig1 fonts-dejavu-core
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            check-${{ runner.os }}-
+      - name: Fence, lints and tests
+        run: cargo xtask ci
