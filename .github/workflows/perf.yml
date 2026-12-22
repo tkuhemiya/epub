@@ -64,8 +64,12 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: |
             cargo-${{ runner.os }}-
-      - name: Build release folio-cli and headless folio once (unified rune/tooling features)
-        run: cargo build --release -p folio-cli -p folio --features rune/tooling
+      # Two builds: built together, folio-cli gets Rune's developer tooling too, and is held to a
+      # memory baseline recorded without it.
+      - name: Build release folio-cli and headless folio (rune/tooling)
+        run: |
+          cargo build --release -p folio-cli
+          cargo build --release -p folio --features rune/tooling
       - name: Cache deterministic EPUB fixtures
         id: fixtures
         uses: actions/cache@v4

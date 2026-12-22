@@ -6,25 +6,26 @@ use std::collections::HashMap;
 
 use folio_core::{Face, ImportedFace, Typography};
 use rune::Family;
-use rune::text::measure;
+use rune::text::{TextSystem, measure};
 use rune::tok::TextStyle;
 
-const LITERATA: &[u8] = include_bytes!("../fonts/Literata.ttf");
-const LITERATA_ITALIC: &[u8] = include_bytes!("../fonts/Literata-Italic.ttf");
-const SOURCE_SERIF: &[u8] = include_bytes!("../fonts/SourceSerif4.ttf");
-const SOURCE_SERIF_ITALIC: &[u8] = include_bytes!("../fonts/SourceSerif4-Italic.ttf");
-const GARAMOND: &[u8] = include_bytes!("../fonts/EBGaramond.ttf");
-const GARAMOND_ITALIC: &[u8] = include_bytes!("../fonts/EBGaramond-Italic.ttf");
-const SOURCE_SANS: &[u8] = include_bytes!("../fonts/SourceSans3.ttf");
-const SOURCE_SANS_ITALIC: &[u8] = include_bytes!("../fonts/SourceSans3-Italic.ttf");
-const INTER: &[u8] = include_bytes!("../fonts/Inter.ttf");
-const INTER_ITALIC: &[u8] = include_bytes!("../fonts/Inter-Italic.ttf");
-const ATKINSON: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegibleNext.ttf");
-const ATKINSON_ITALIC: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegibleNext-Italic.ttf");
+// `static`, not `const`: a constant is copied to wherever it is used, and the fonts are 6 MB.
+static LITERATA: &[u8] = include_bytes!("../fonts/Literata.ttf");
+static LITERATA_ITALIC: &[u8] = include_bytes!("../fonts/Literata-Italic.ttf");
+static SOURCE_SERIF: &[u8] = include_bytes!("../fonts/SourceSerif4.ttf");
+static SOURCE_SERIF_ITALIC: &[u8] = include_bytes!("../fonts/SourceSerif4-Italic.ttf");
+static GARAMOND: &[u8] = include_bytes!("../fonts/EBGaramond.ttf");
+static GARAMOND_ITALIC: &[u8] = include_bytes!("../fonts/EBGaramond-Italic.ttf");
+static SOURCE_SANS: &[u8] = include_bytes!("../fonts/SourceSans3.ttf");
+static SOURCE_SANS_ITALIC: &[u8] = include_bytes!("../fonts/SourceSans3-Italic.ttf");
+static INTER: &[u8] = include_bytes!("../fonts/Inter.ttf");
+static INTER_ITALIC: &[u8] = include_bytes!("../fonts/Inter-Italic.ttf");
+static ATKINSON: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegibleNext.ttf");
+static ATKINSON_ITALIC: &[u8] = include_bytes!("../fonts/AtkinsonHyperlegibleNext-Italic.ttf");
 
 /// Every font file, for `AppSpec::fonts` and `rune::text::with_fonts`. They replace Rune's
 /// built-in Inter, so Inter is here too.
-pub const FONTS: &[&[u8]] = &[
+pub static FONTS: &[&[u8]] = &[
     INTER,
     INTER_ITALIC,
     LITERATA,
@@ -46,6 +47,13 @@ pub const FAMILIES: (&str, &str) = ("Inter", "ui-monospace");
 /// Registers the bundled faces for measuring outside a window (the CLI, tests) until dropped.
 pub fn measuring_fonts() -> rune::text::FontsGuard {
     rune::text::with_fonts(FONTS, FAMILIES)
+}
+
+/// Runs `f` with a new text engine of its own, as a window's view runs. Unlike measuring under
+/// [`measuring_fonts`], nothing leaves its cache part-way because of how many calls came before.
+/// Not for a thread that holds a [`measuring_fonts`] guard, which would win.
+pub fn as_in_a_window<R>(f: impl FnOnce() -> R) -> R {
+    rune::text::lend(&mut TextSystem::new(FONTS, FAMILIES), f)
 }
 
 /// Inter's x-height, used if a font's OS/2 table can't be read.

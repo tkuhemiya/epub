@@ -73,6 +73,10 @@ Reflow latency on `stress-heavy.epub` chapter 0 (~57–63 pages):
 - `face_source_serif`: **143.26 ms**
 - **`narrow_384dp` (warm shaping cache): `3.93 ms` (34x faster!)**
 
+`narrow_384dp` is measured in a window's own text engine since 2026-12-22, five times, and the median kept. The engine for measuring outside a window drops text every 64 calls, so the old figure depended on how many calls came before it: 2 to 30 ms on `main` for the same code.
+
+`peak_hwm` of the small book is mostly the program itself (code, fonts), not the reader's data (about 4 MB). The same binary reads up to 3 MB apart depending on how the file sits in the page cache. Compare builds made and run the same way, and expect half a megabyte of noise.
+
 `load_read_bytes` from `/proc/self/io`: `16,556,032 B` (`stress-heavy`), `24,489,984 B` (`pg-pride-and-prejudice`), `2,433,024 B` (`pg-alice`). `write_bytes` reports `0` because temp-file writes stay in the Linux page cache without forced writeback.
 
 ---

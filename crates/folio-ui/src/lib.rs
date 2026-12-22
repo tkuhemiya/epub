@@ -31,7 +31,7 @@ pub use activity::Activity;
 pub use book::{About, Book, ChapterLoader, Heading, Resources, Spot, Turn};
 pub use find::Hit;
 pub use flow::Popup;
-pub use fonts::{FAMILIES, FONTS, char_width, import_face, measuring_fonts};
+pub use fonts::{FAMILIES, FONTS, as_in_a_window, char_width, import_face, measuring_fonts};
 pub use measure::RuneMeasure;
 pub use select::{NoteEdit, Selection};
 pub use shelf::{Export, Import, LibraryBook, PageSeen, Shelf};
