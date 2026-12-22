@@ -119,6 +119,15 @@ fn measure_reflow(chapter: &folio_doc::Chapter, base: &State) -> Value {
             892.0,
             412.0,
         ),
+        // Not held to a limit: see `measure_warm_reflow`, which is. It stays because the memory
+        // figures that follow were first recorded after it.
+        (
+            "narrow_outside_a_window",
+            ThemeMode::Light,
+            Face::Literata,
+            384.0,
+            800.0,
+        ),
     ];
     let none = |_: &str| None;
     let mut out = serde_json::Map::new();
